@@ -16,8 +16,7 @@
 //! cargo run --example generate_demo_csv -p tonans-core > samples/riverside-works-2024.csv
 //! ```
 
-use chrono::{DateTime, Datelike, TimeDelta, Timelike, Utc};
-use chrono_tz::America::New_York;
+use tonans_core::time::{self, SignedDuration, Timestamp};
 
 /// A fixed-seed xorshift. Not for cryptography; for a repeatable jitter that keeps
 /// the sample from looking like a sine wave.
@@ -39,19 +38,19 @@ fn main() {
     // 2024 is a leap year; we take the 365 days from 1 January to 30 December so the
     // file is exactly 8,760 hourly intervals, which is what the annualization factor
     // assumes.
-    let start: DateTime<Utc> = DateTime::parse_from_rfc3339("2024-01-01T00:00:00-05:00")
-        .expect("a valid instant")
-        .with_timezone(&Utc);
+    let start: Timestamp =
+        time::parse_rfc3339("2024-01-01T00:00:00-05:00").expect("a valid instant");
+    let new_york = time::zone("America/New_York").expect("a zone in the bundled database");
 
     let mut noise = Noise(0x5eed_1234_abcd_0001);
     println!("timestamp,load_kw,critical_load_kw,pv_kw,import_price_per_kwh,export_price_per_kwh,demand_period,ambient_c");
 
     for hour in 0..8_760i64 {
-        let instant = start + TimeDelta::hours(hour);
-        let local = instant.with_timezone(&New_York);
+        let instant = start + SignedDuration::from_hours(hour);
+        let local = new_york.to_datetime(instant);
         let (month, weekday, hour_of_day) = (
             local.month(),
-            local.weekday().num_days_from_monday(),
+            local.weekday().to_monday_zero_offset(),
             local.hour(),
         );
         let weekend = weekday >= 5;
@@ -130,7 +129,7 @@ fn main() {
 
         println!(
             "{timestamp},{load:.2},{critical:.2},{pv:.2},{import_price:.4},{export_price:.4},{period},{ambient:.1}",
-            timestamp = instant.with_timezone(&New_York).to_rfc3339(),
+            timestamp = time::rfc3339_in(instant, &new_york),
         );
     }
 }

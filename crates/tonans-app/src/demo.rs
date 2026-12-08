@@ -11,7 +11,6 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
 use tonans_core::csvimport::{self, ColumnMapping, ImportRequest, ImportUnit, MappedColumn};
 use tonans_core::error::Result;
 use tonans_core::schema::{
@@ -20,6 +19,7 @@ use tonans_core::schema::{
     SeriesKind, Site, TariffSpec, TemperatureDerate, TemperatureDeratePoint,
 };
 use tonans_core::store::Workspace;
+use tonans_core::time::Timestamp;
 
 use crate::clock;
 use crate::state::DEMO_PROJECT_NAME;
@@ -49,7 +49,7 @@ pub fn ensure_installed(workspace: &Workspace) -> Result<()> {
 /// Build the demonstration project from the embedded CSV.
 ///
 /// Public so the end-to-end tests can build it without touching a workspace.
-pub fn build(now: DateTime<Utc>) -> Result<Project> {
+pub fn build(now: Timestamp) -> Result<Project> {
     let mut project = Project::new(
         "demo-riverside-works",
         DEMO_PROJECT_NAME,
@@ -299,8 +299,8 @@ fn peak_limit() -> Scenario {
 mod tests {
     use super::*;
 
-    fn now() -> DateTime<Utc> {
-        DateTime::from_timestamp(1_767_225_600, 0).expect("a valid instant")
+    fn now() -> Timestamp {
+        Timestamp::from_second(1_767_225_600).expect("a valid instant")
     }
 
     #[test]

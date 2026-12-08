@@ -36,6 +36,7 @@ use crate::run::RunResult;
 use crate::schema::Project;
 use crate::sensitivity::SensitivityResult;
 use crate::store::write_atomically;
+use crate::time;
 use crate::units::{round_money, round_physical};
 
 /// A written bundle.
@@ -505,7 +506,7 @@ fn timeseries_csv(scenario: &crate::run::ScenarioResult) -> String {
              {origin_gen_grid},{origin_grid_grid},{origin_initial_grid},\
              {conv},{standing},\
              {import_cost},{export_credit}",
-            start = row.start_utc.to_rfc3339(),
+            start = time::rfc3339(row.start_utc),
             outage = row.outage,
             load = number(row.load_kwh),
             critical = number(row.critical_load_kwh),
@@ -592,7 +593,7 @@ fn sensitivity_csv(study: &SensitivityResult) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use crate::time::Timestamp;
     use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -612,7 +613,7 @@ mod tests {
     }
 
     fn runnable_project() -> (Project, RunResult) {
-        let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let now = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
         let mut series = BTreeMap::new();
         series.insert(
             SeriesKind::Load,
@@ -852,7 +853,7 @@ mod tests {
         project.scenarios[0].tariff.import = RateSource::Flat {
             price_per_kwh_usd: 0.10,
         };
-        let now = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let now = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
         let run = run::run_project(&project, now).unwrap();
         let scenario = &run.scenarios[0];
         let csv = timeseries_csv(scenario);
