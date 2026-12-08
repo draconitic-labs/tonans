@@ -679,11 +679,11 @@ mod tests {
     use crate::csvimport::{self, ColumnMapping, ImportRequest, ImportUnit, MappedColumn};
     use crate::run;
     use crate::schema::{BatterySpec, DispatchPolicy, GapPolicy, InverterSpec, SeriesKind, Site};
-    use chrono::{DateTime, Utc};
+    use crate::time::Timestamp;
 
     /// Two days of hourly load, a no-storage baseline, and a battery scenario.
     fn study_project() -> Project {
-        let now: DateTime<Utc> = DateTime::from_timestamp(1_767_225_600, 0).unwrap();
+        let now: Timestamp = Timestamp::from_second(1_767_225_600).unwrap();
         let mut csv = String::from("t,load\n");
         for hour in 0..48 {
             let day = 1 + hour / 24;
@@ -894,7 +894,7 @@ mod tests {
             &request(vec![energy_axis(vec![50.0, 100.0, 200.0])], Some(500.0)),
         )
         .unwrap();
-        let baseline_annual = run::run_project(&project, DateTime::from_timestamp(0, 0).unwrap())
+        let baseline_annual = run::run_project(&project, Timestamp::from_second(0).unwrap())
             .unwrap()
             .baseline()
             .unwrap()
@@ -957,7 +957,7 @@ mod tests {
                         .unwrap();
                 }
                 let result =
-                    run::run_project(&by_hand, DateTime::from_timestamp(0, 0).unwrap()).unwrap();
+                    run::run_project(&by_hand, Timestamp::from_second(0).unwrap()).unwrap();
                 let candidate = result.scenario("candidate").unwrap();
                 assert_eq!(
                     study.cells[index].metrics.npv_usd, candidate.economics.npv_usd,

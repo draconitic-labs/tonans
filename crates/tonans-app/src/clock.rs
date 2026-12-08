@@ -13,21 +13,21 @@
 
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use chrono::{DateTime, Utc};
+use tonans_core::time::Timestamp;
 
 /// The current instant, in UTC.
 #[must_use]
-pub fn now_utc() -> DateTime<Utc> {
+pub fn now_utc() -> Timestamp {
     #[allow(clippy::disallowed_methods, reason = "the one audited wall-clock read")]
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();
 
-    DateTime::from_timestamp(
+    Timestamp::new(
         i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX),
-        elapsed.subsec_nanos(),
+        i32::try_from(elapsed.subsec_nanos()).unwrap_or(0),
     )
-    .unwrap_or_else(|| DateTime::from_timestamp(0, 0).expect("the Unix epoch is a valid instant"))
+    .unwrap_or(Timestamp::UNIX_EPOCH)
 }
 
 /// A monotonic instant, for rate limiting.
@@ -48,8 +48,8 @@ mod tests {
     fn the_clock_returns_a_plausible_instant() {
         let now = now_utc();
         // Sanity, not precision: if this is wrong, something is very wrong.
-        assert!(now.timestamp() > 1_700_000_000, "the clock is before 2023");
-        assert!(now.timestamp() < 4_102_444_800, "the clock is after 2100");
+        assert!(now.as_second() > 1_700_000_000, "the clock is before 2023");
+        assert!(now.as_second() < 4_102_444_800, "the clock is after 2100");
     }
 
     #[test]

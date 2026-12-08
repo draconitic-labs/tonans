@@ -147,8 +147,9 @@ and become visible through an atomic replacement.
 The release package targets `x86_64-pc-windows-gnullvm` with llvm-mingw so it does not
 depend on a Visual Studio installation. That package holds the `tonans` command only. CI builds
 the window for Windows with the default MSVC target, and it has not been tried with this
-toolchain. `chrono` is built without its clock feature,
-and `unsafe_code` is forbidden workspace-wide.
+toolchain. `jiff` is built without its features that read the host's clock, time zone and
+time zone database: it uses the IANA database bundled into the binary. `unsafe_code` is
+forbidden workspace-wide.
 
 `getrandom` 0.4 supplies operating-system entropy through its `fill` API. Its
 Windows backend uses a raw-dylib import for `ProcessPrng`; release packaging

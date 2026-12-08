@@ -4,7 +4,7 @@
 //! was read correctly and has a scale to size scenarios against. Nothing here is a
 //! result: no battery, tariff, or dispatch rule is involved.
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use serde::Serialize;
 
 use crate::error::Result;
@@ -20,7 +20,8 @@ pub struct PowerProfile {
     /// Highest interval power, kW.
     pub peak_kw: f64,
     /// Start of the first interval at that power.
-    pub peak_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub peak_utc: Timestamp,
 }
 
 /// The range of a series that is not power: a price or a temperature.
@@ -163,10 +164,11 @@ mod tests {
     use super::*;
     use crate::csvimport::{self, ColumnMapping, ImportRequest, ImportUnit, MappedColumn};
     use crate::schema::{GapPolicy, Site};
+    use crate::time;
     use std::collections::BTreeMap;
 
-    fn now() -> DateTime<Utc> {
-        DateTime::from_timestamp(1_767_225_600, 0).unwrap()
+    fn now() -> Timestamp {
+        Timestamp::from_second(1_767_225_600).unwrap()
     }
 
     fn project_with(csv: &str) -> Project {
@@ -234,7 +236,7 @@ mod tests {
         assert!((profile.load.mean_kw - 25.0).abs() < 1e-12);
         assert!((profile.load.peak_kw - 40.0).abs() < 1e-12);
         assert_eq!(
-            profile.load.peak_utc.to_rfc3339(),
+            time::rfc3339(profile.load.peak_utc),
             "2024-02-01T05:30:00+00:00"
         );
         // load - pv: 10, 25, 16, 40.
@@ -265,7 +267,7 @@ mod tests {
         );
         let profile = describe(&project).unwrap().unwrap();
         assert_eq!(
-            profile.load.peak_utc.to_rfc3339(),
+            time::rfc3339(profile.load.peak_utc),
             "2024-01-01T05:00:00+00:00"
         );
     }
