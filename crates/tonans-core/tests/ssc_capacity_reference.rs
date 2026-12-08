@@ -4,7 +4,7 @@
 //! scope boundary. This is a battery-state accounting cross-check, not a claim
 //! of SAM certification or full SSC parity.
 
-use chrono::{TimeDelta, TimeZone, Utc};
+use tonans_core::time::{SignedDuration, Timestamp};
 
 use tonans_core::engine::{self, EngineInput, EngineOptions};
 use tonans_core::schema::{BatterySpec, DispatchPolicy, InverterSpec, Scenario, ScheduleEntry};
@@ -21,15 +21,15 @@ fn close(actual: f64, expected: f64) {
 
 #[test]
 fn normalized_ssc_capacity_reference_reaches_the_same_floor_and_throughput() {
-    let start = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
-    let grid = IntervalGrid::new(start, 60, 4, chrono_tz::UTC).unwrap();
+    let start = "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap();
+    let grid = IntervalGrid::new(start, 60, 4, tonans_core::time::zone("UTC").unwrap()).unwrap();
     let requested_kw = [1.5, 3.0, 490.0, 490.0];
     let entries = requested_kw
         .iter()
         .enumerate()
         .map(|(index, power)| ScheduleEntry {
-            start_utc: start + TimeDelta::hours(index as i64),
-            end_utc: start + TimeDelta::hours(index as i64 + 1),
+            start_utc: start + SignedDuration::from_hours(index as i64),
+            end_utc: start + SignedDuration::from_hours(index as i64 + 1),
             battery_power_kw: *power,
         })
         .collect();

@@ -5,14 +5,14 @@
 //! bundled demo. Before model 1.2.0 the demand-price row of this table read -53,815,
 //! -152,593, -251,372, -350,150, which pointed the opposite way.
 
-use chrono::{DateTime, Utc};
 use tonans_app::demo;
 use tonans_core::run;
 use tonans_core::schema::Project;
 use tonans_core::sensitivity::{self, SensitivityAxis, SensitivityParam, SensitivityRequest};
+use tonans_core::time::Timestamp;
 
-fn now() -> DateTime<Utc> {
-    DateTime::from_timestamp(1_767_225_600, 0).unwrap()
+fn now() -> Timestamp {
+    Timestamp::from_second(1_767_225_600).unwrap()
 }
 
 /// The net present value of the demo's peak-limit scenario, with every scenario set up by

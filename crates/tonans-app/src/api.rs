@@ -26,6 +26,7 @@ use tonans_core::schema::{Project, Site};
 use tonans_core::sensitivity::{self, SensitivityRequest, SensitivityResult};
 use tonans_core::store::ProjectEntry;
 use tonans_core::svg;
+use tonans_core::time;
 use tonans_core::version::{
     APP_VERSION, MODEL_EXCLUSIONS, MODEL_VERSION, PLANNING_DISCLAIMER, SCHEMA_VERSION, SOURCE_URL,
     SUPPORT_EMAIL,
@@ -603,7 +604,7 @@ fn timeline_for(scenario_id: &str, rows: &[IntervalRow], hours: f64) -> UiTimeli
         .map(|index| {
             let start = index * rows.len() / count.max(1);
             rows.get(start)
-                .map(|r| r.start_utc.to_rfc3339())
+                .map(|r| time::rfc3339(r.start_utc))
                 .unwrap_or_default()
         })
         .collect();
@@ -657,9 +658,9 @@ fn peak_window(rows: &[IntervalRow], baseline: &[IntervalRow], hours: f64) -> Op
     let window = &rows[start..start + wanted];
 
     Some(UiPeakWindow {
-        peak_utc: rows[peak].start_utc.to_rfc3339(),
+        peak_utc: time::rfc3339(rows[peak].start_utc),
         peak_kw: peak_kwh / hours,
-        start_utc: window.iter().map(|r| r.start_utc.to_rfc3339()).collect(),
+        start_utc: window.iter().map(|r| time::rfc3339(r.start_utc)).collect(),
         grid_import_kw: window.iter().map(|r| r.grid_import_kwh / hours).collect(),
         baseline_grid_import_kw: (start..start + wanted)
             .map(|index| {
@@ -803,8 +804,8 @@ mod tests {
         let middle = rows(&imports);
         let window = peak_window(&middle, &middle, 1.0).unwrap();
         assert_eq!(window.start_utc.len(), 72);
-        assert_eq!(window.start_utc[0], middle[64].start_utc.to_rfc3339());
-        assert_eq!(window.peak_utc, middle[100].start_utc.to_rfc3339());
+        assert_eq!(window.start_utc[0], time::rfc3339(middle[64].start_utc));
+        assert_eq!(window.peak_utc, time::rfc3339(middle[100].start_utc));
         assert!((window.peak_kw - 50.0).abs() < 1e-9);
         assert!((window.grid_import_kw[36] - 50.0).abs() < 1e-9);
         assert_eq!(window.grid_import_kw, window.baseline_grid_import_kw);
@@ -814,7 +815,7 @@ mod tests {
         imports[2] = 50.0;
         let early = rows(&imports);
         let window = peak_window(&early, &early, 1.0).unwrap();
-        assert_eq!(window.start_utc[0], early[0].start_utc.to_rfc3339());
+        assert_eq!(window.start_utc[0], time::rfc3339(early[0].start_utc));
         assert_eq!(window.start_utc.len(), 72);
 
         let mut imports = vec![1.0; 200];
@@ -823,7 +824,7 @@ mod tests {
         let window = peak_window(&late, &late, 1.0).unwrap();
         assert_eq!(
             window.start_utc.last().unwrap(),
-            &late[199].start_utc.to_rfc3339()
+            &time::rfc3339(late[199].start_utc)
         );
         assert_eq!(window.start_utc.len(), 72);
 

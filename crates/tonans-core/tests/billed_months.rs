@@ -6,30 +6,31 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Duration, TimeZone, Timelike, Utc};
 use serde_json::json;
 use tonans_core::canonical::canonical_hash;
 use tonans_core::csvimport::{self, ColumnMapping, ImportRequest, ImportUnit, MappedColumn};
 use tonans_core::run::{self, RunResult};
 use tonans_core::schema::{GapPolicy, Project, SeriesKind, Site};
 use tonans_core::sensitivity::{self, SensitivityAxis, SensitivityParam, SensitivityRequest};
+use tonans_core::time::{SignedDuration, Timestamp};
 
 const CODE: &str = "cost.billed_months_not_twelve";
 
-fn now() -> DateTime<Utc> {
-    DateTime::from_timestamp(1_767_225_600, 0).unwrap()
+fn now() -> Timestamp {
+    Timestamp::from_second(1_767_225_600).unwrap()
 }
 
-fn project(start: DateTime<Utc>, timezone: &str) -> Project {
+fn project(start: Timestamp, timezone: &str) -> Project {
     project_of_hours(start, timezone, 8760)
 }
 
-fn project_of_hours(start: DateTime<Utc>, timezone: &str, hours: i64) -> Project {
+fn project_of_hours(start: Timestamp, timezone: &str, hours: i64) -> Project {
     let mut csv = String::from("t,load\n");
     for hour in 0..hours {
-        let t = start + Duration::hours(hour);
-        let load = 50 + if (9..17).contains(&t.hour()) { 50 } else { 0 };
-        csv.push_str(&format!("{},{load}\n", t.format("%Y-%m-%dT%H:%M:%SZ")));
+        let t = start + SignedDuration::from_hours(hour);
+        let hour = jiff::tz::Offset::UTC.to_datetime(t).hour();
+        let load = 50 + if (9..17).contains(&hour) { 50 } else { 0 };
+        csv.push_str(&format!("{},{load}\n", t.strftime("%Y-%m-%dT%H:%M:%SZ")));
     }
     let mut series = BTreeMap::new();
     series.insert(
@@ -104,8 +105,10 @@ fn project_of_hours(start: DateTime<Utc>, timezone: &str, hours: i64) -> Project
     project
 }
 
-fn start(year: i32, month: u32, day: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(year, month, day, 0, 0, 0).unwrap()
+fn start(year: i16, month: i8, day: i8) -> Timestamp {
+    jiff::tz::Offset::UTC
+        .to_timestamp(jiff::civil::date(year, month, day).at(0, 0, 0, 0))
+        .unwrap()
 }
 
 fn warned(result: &RunResult) -> Vec<String> {
@@ -259,7 +262,7 @@ const BOTH: &str = "each with a full demand charge and a full fixed charge howev
 
 #[test]
 fn the_warning_is_true_of_a_year_stamped_at_the_end_of_each_hour() {
-    let hour_ending = start(2023, 1, 1) + Duration::hours(1);
+    let hour_ending = start(2023, 1, 1) + SignedDuration::from_hours(1);
     says(
         &project(hour_ending, "UTC"),
         13,

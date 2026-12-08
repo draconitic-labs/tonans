@@ -10,4 +10,8 @@ ignore = [
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
+    # chrono: unmaintained. Not built. Tonans moved to jiff, and chrono stays in Cargo.lock only
+    # because serde_with, under tauri-utils, names it in a weak feature (`chrono_0_4?/std`), which
+    # Cargo records without building. `cargo tree --target all -e all -i chrono` prints nothing.
+    "RUSTSEC-2026-0543",
 ]

@@ -61,7 +61,7 @@
 //! * `unmet ≥ 0`, `curtailed ≥ 0`, `0 ≤ curtailed ≤ generation`
 //! * import and export are both zero during an outage
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{finite, Error, Result, Warning, WarningLedger};
@@ -178,7 +178,8 @@ impl Default for EngineOptions {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IntervalRow {
     /// Start of the interval.
-    pub start_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub start_utc: Timestamp,
     /// Site load presented to the bus.
     pub load_kwh: f64,
     /// The part of the load that must survive an outage.
@@ -338,9 +339,11 @@ pub struct EnergySummary {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct OutageResult {
     /// When the grid went away.
-    pub start_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub start_utc: Timestamp,
     /// When it came back.
-    pub end_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub end_utc: Timestamp,
     /// What the user called it.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub label: String,
@@ -369,8 +372,12 @@ pub struct OutageResult {
     /// battery ran out.
     pub survival_hours: f64,
     /// When critical load first went unserved, if it did.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub first_unmet_utc: Option<DateTime<Utc>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "crate::time::serde_utc::option"
+    )]
+    pub first_unmet_utc: Option<Timestamp>,
     /// Whether the battery reached its hard minimum during the window.
     pub reserve_depleted: bool,
 }

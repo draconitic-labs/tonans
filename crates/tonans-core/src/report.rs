@@ -104,7 +104,7 @@ fn header(html: &mut String, input: &ReportInput<'_>) {
         product = PRODUCT_NAME,
         vendor = VENDOR_NAME,
         project = escape(&run.project_name),
-        generated = escape(&run.generated_utc.format("%Y-%m-%d %H:%M:%S").to_string()),
+        generated = escape(&run.generated_utc.strftime("%Y-%m-%d %H:%M:%S").to_string()),
         app = escape(&run.app_version),
         model = escape(&run.model_version),
         schema = run.schema_version,
@@ -685,9 +685,9 @@ fn time_axis_labels(input: &ReportInput<'_>, count: usize) -> Vec<String> {
             } else {
                 0
             };
-            grid.start_of(index)
-                .with_timezone(&timezone)
-                .format("%Y-%m-%d")
+            timezone
+                .to_datetime(grid.start_of(index))
+                .strftime("%Y-%m-%d")
                 .to_string()
         })
         .collect()
@@ -832,8 +832,8 @@ fn outage_figure(html: &mut String, scenario: &ScenarioResult) {
             } else {
                 format!("<strong>{}</strong><br>", escape(&outage.label))
             },
-            start = escape(&outage.start_utc.format("%Y-%m-%d %H:%M").to_string()),
-            end = escape(&outage.end_utc.format("%Y-%m-%d %H:%M").to_string()),
+            start = escape(&outage.start_utc.strftime("%Y-%m-%d %H:%M").to_string()),
+            end = escape(&outage.end_utc.strftime("%Y-%m-%d %H:%M").to_string()),
             duration = escape(&format!("{:.1}", outage.duration_hours)),
             critical = escape(&format_number(outage.critical_load_kwh)),
             served = escape(&format_number(outage.critical_served_kwh)),
@@ -1076,8 +1076,8 @@ fn provenance_section(html: &mut String, input: &ReportInput<'_>) {
                 "{} minutes, {} intervals, {} to {}",
                 file.interval_minutes,
                 file.interval_count,
-                file.start_utc.format("%Y-%m-%d %H:%M"),
-                file.end_utc.format("%Y-%m-%d %H:%M")
+                file.start_utc.strftime("%Y-%m-%d %H:%M"),
+                file.end_utc.strftime("%Y-%m-%d %H:%M")
             ),
         ));
         rows.push(("  gap policy".into(), file.gap_policy.clone()));

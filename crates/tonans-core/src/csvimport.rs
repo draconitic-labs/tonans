@@ -24,8 +24,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, NaiveDateTime, TimeDelta, Utc};
-use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 
 use crate::canonical::hash_bytes;
@@ -33,6 +31,7 @@ use crate::error::{Error, Result, Warning};
 use crate::limits;
 use crate::paths::source_file_name;
 use crate::schema::{Dataset, DemandPeriods, GapPolicy, Series, SeriesKind, SourceFile};
+use crate::time::{self, LocalDateTime, SignedDuration, TimeZone, Timestamp};
 use crate::timegrid::{parse_timezone, resolve_local};
 
 /// The unit a source column is stated to be in.
@@ -262,11 +261,7 @@ pub fn preview(bytes: &[u8]) -> Result<CsvPreview> {
 ///
 /// `now_utc` is injected rather than read: this crate has no clock. It is
 /// recorded as the import time in the provenance trail.
-pub fn import(
-    bytes: &[u8],
-    request: &ImportRequest,
-    now_utc: DateTime<Utc>,
-) -> Result<ImportReport> {
+pub fn import(bytes: &[u8], request: &ImportRequest, now_utc: Timestamp) -> Result<ImportReport> {
     let filename = source_file_name(&request.filename)?;
     let timezone = parse_timezone(&request.timezone)?;
     let interval_minutes = request.interval_minutes;
@@ -304,7 +299,7 @@ pub fn import(
     }
 
     let interval_hours = f64::from(interval_minutes) / 60.0;
-    let step = TimeDelta::minutes(i64::from(interval_minutes));
+    let step = SignedDuration::from_mins(i64::from(interval_minutes));
 
     let text = decode(bytes)?;
     let mut reader = reader_for(&text);
@@ -794,17 +789,17 @@ enum TimestampStyle {
 }
 
 struct TimestampTracker {
-    timezone: Tz,
-    step: TimeDelta,
+    timezone: TimeZone,
+    step: SignedDuration,
     gap_policy: GapPolicy,
     style: Option<TimestampStyle>,
-    first: Option<DateTime<Utc>>,
-    previous: Option<DateTime<Utc>>,
-    expected: Option<DateTime<Utc>>,
+    first: Option<Timestamp>,
+    previous: Option<Timestamp>,
+    expected: Option<Timestamp>,
 }
 
 impl TimestampTracker {
-    fn new(timezone: Tz, step: TimeDelta, gap_policy: GapPolicy) -> Self {
+    fn new(timezone: TimeZone, step: SignedDuration, gap_policy: GapPolicy) -> Self {
         Self {
             timezone,
             step,
@@ -816,7 +811,7 @@ impl TimestampTracker {
         }
     }
 
-    fn parse(&mut self, raw: &str, line: u64) -> Result<DateTime<Utc>> {
+    fn parse(&mut self, raw: &str, line: u64) -> Result<Timestamp> {
         if raw.is_empty() {
             return Err(Error::import(
                 "import.empty_timestamp",
@@ -835,12 +830,12 @@ impl TimestampTracker {
         }
 
         // An RFC 3339 timestamp carries its own offset and is never ambiguous.
-        let (instant, style) = if let Ok(fixed) = DateTime::parse_from_rfc3339(raw) {
-            (fixed.with_timezone(&Utc), TimestampStyle::WithOffset)
+        let (instant, style) = if let Some(instant) = time::parse_rfc3339(raw) {
+            (instant, TimestampStyle::WithOffset)
         } else {
             let naive = parse_naive(raw, line)?;
             (
-                resolve_local(self.timezone, naive, Some(line))?,
+                resolve_local(&self.timezone, naive, Some(line))?,
                 TimestampStyle::NaiveLocal,
             )
         };
@@ -873,7 +868,7 @@ impl TimestampTracker {
     }
 
     /// Register `instant` and return how many intervals were missing before it.
-    fn advance(&mut self, instant: DateTime<Utc>, line: u64) -> Result<usize> {
+    fn advance(&mut self, instant: Timestamp, line: u64) -> Result<usize> {
         let Some(expected) = self.expected else {
             self.first = Some(instant);
             self.previous = Some(instant);
@@ -887,7 +882,10 @@ impl TimestampTracker {
                 "import.duplicate_timestamp",
                 Some(line),
                 Some("timestamp"),
-                format!("timestamp {} appears twice in a row.", instant.to_rfc3339()),
+                format!(
+                    "timestamp {} appears twice in a row.",
+                    time::rfc3339(instant)
+                ),
             ));
         }
         if instant < previous {
@@ -897,8 +895,8 @@ impl TimestampTracker {
                 Some("timestamp"),
                 format!(
                     "timestamp {} is earlier than the previous row's {}. Intervals must ascend.",
-                    instant.to_rfc3339(),
-                    previous.to_rfc3339()
+                    time::rfc3339(instant),
+                    time::rfc3339(previous)
                 ),
             ));
         }
@@ -911,8 +909,8 @@ impl TimestampTracker {
 
         // Ahead of, behind, or off the grid.
         let delta = instant - previous;
-        let step_seconds = self.step.num_seconds();
-        let whole_steps = delta.num_seconds() / step_seconds;
+        let step_seconds = self.step.as_secs();
+        let whole_steps = delta.as_secs() / step_seconds;
         let aligned = i32::try_from(whole_steps)
             .ok()
             .is_some_and(|steps| previous + self.step * steps == instant);
@@ -924,9 +922,9 @@ impl TimestampTracker {
                 format!(
                     "timestamp {} does not fall on a whole {}-minute interval after the previous \
                      row at {}. Either the declared interval is wrong, or the file is.",
-                    instant.to_rfc3339(),
-                    self.step.num_minutes(),
-                    previous.to_rfc3339(),
+                    time::rfc3339(instant),
+                    self.step.as_mins(),
+                    time::rfc3339(previous),
                 ),
             ));
         }
@@ -941,8 +939,8 @@ impl TimestampTracker {
                 format!(
                     "{missing} interval(s) are missing between {} and {}. Fix the export, or \
                      choose a gap policy.",
-                    previous.to_rfc3339(),
-                    instant.to_rfc3339()
+                    time::rfc3339(previous),
+                    time::rfc3339(instant)
                 ),
             ));
         }
@@ -954,8 +952,8 @@ impl TimestampTracker {
                 format!(
                     "{missing} consecutive intervals are missing between {} and {}, above the \
                      {allowed} you allowed the gap policy to fill.",
-                    previous.to_rfc3339(),
-                    instant.to_rfc3339()
+                    time::rfc3339(previous),
+                    time::rfc3339(instant)
                 ),
             ));
         }
@@ -974,11 +972,12 @@ const NAIVE_FORMATS: &[&str] = &[
     "%Y-%m-%d %H:%M",
 ];
 
-fn parse_naive(raw: &str, line: u64) -> Result<NaiveDateTime> {
-    for format in NAIVE_FORMATS {
-        if let Ok(naive) = NaiveDateTime::parse_from_str(raw, format) {
-            return Ok(naive);
-        }
+fn parse_naive(raw: &str, line: u64) -> Result<LocalDateTime> {
+    if let Some(naive) = NAIVE_FORMATS
+        .iter()
+        .find_map(|format| time::parse_local(raw, format))
+    {
+        return Ok(naive);
     }
     Err(Error::import(
         "import.bad_timestamp",
@@ -1235,26 +1234,26 @@ fn header_words(header: &str, tokens: &[String]) -> Vec<String> {
 }
 
 fn parses_as_timestamp(raw: &str) -> bool {
-    DateTime::parse_from_rfc3339(raw).is_ok()
+    time::parse_rfc3339(raw).is_some()
         || NAIVE_FORMATS
             .iter()
-            .any(|format| NaiveDateTime::parse_from_str(raw, format).is_ok())
+            .any(|format| time::parse_local(raw, format).is_some())
 }
 
 /// The minutes between the first two values of a timestamp column, if legal.
 fn first_interval_minutes(rows: &[Vec<String>], index: usize) -> Option<u32> {
-    let instant = |row: &Vec<String>| -> Option<NaiveDateTime> {
+    let instant = |row: &Vec<String>| -> Option<LocalDateTime> {
         let raw = row.get(index)?.trim();
-        if let Ok(fixed) = DateTime::parse_from_rfc3339(raw) {
-            return Some(fixed.naive_utc());
+        if let Some(instant) = time::parse_rfc3339(raw) {
+            return Some(jiff::tz::Offset::UTC.to_datetime(instant));
         }
         NAIVE_FORMATS
             .iter()
-            .find_map(|format| NaiveDateTime::parse_from_str(raw, format).ok())
+            .find_map(|format| time::parse_local(raw, format))
     };
     let first = instant(rows.first()?)?;
     let second = instant(rows.get(1)?)?;
-    let minutes = u32::try_from((second - first).num_minutes()).ok()?;
+    let minutes = u32::try_from(second.duration_since(first).as_mins()).ok()?;
     (limits::MIN_INTERVAL_MINUTES..=limits::MAX_INTERVAL_MINUTES)
         .contains(&minutes)
         .then_some(minutes)
@@ -2434,10 +2433,9 @@ mod tests {
     use std::fmt::Write as _;
 
     use super::*;
-    use chrono::TimeZone;
 
-    fn now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
+    fn now() -> Timestamp {
+        "2026-01-01T00:00:00Z".parse().unwrap()
     }
 
     fn mapping() -> ColumnMapping {
@@ -2477,7 +2475,7 @@ mod tests {
         let values = &report.dataset.series[&SeriesKind::Load].values;
         assert_eq!(values, &[10.0, 20.0]);
         assert_eq!(
-            report.dataset.start_utc.to_rfc3339(),
+            time::rfc3339(report.dataset.start_utc),
             "2024-01-01T05:00:00+00:00"
         );
     }
@@ -2680,12 +2678,12 @@ mod tests {
         // the *end* — on memory that has already been committed. Two rows far enough
         // apart, with a policy permissive enough to bridge them, used to synthesize
         // the whole span before anything looked at how big it had become.
-        let start = Utc.with_ymd_and_hms(2024, 1, 1, 5, 0, 0).unwrap();
-        let end = start + TimeDelta::hours(limits::MAX_INTERVALS as i64 + 1);
+        let start: Timestamp = "2024-01-01T05:00:00Z".parse().unwrap();
+        let end = start + SignedDuration::from_hours(limits::MAX_INTERVALS as i64 + 1);
         let csv = format!(
             "timestamp,load_kw\n{},10\n{},30\n",
-            start.to_rfc3339(),
-            end.to_rfc3339()
+            time::rfc3339(start),
+            time::rfc3339(end)
         );
 
         // A policy bigger than any data set is refused up front, by name.

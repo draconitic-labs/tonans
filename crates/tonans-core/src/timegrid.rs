@@ -12,19 +12,17 @@
 //!   nonexistent once a year. Tonans rejects both rather than picking one. See
 //!   [`resolve_local`].
 
-use chrono::{DateTime, Datelike, TimeDelta, Timelike, Utc};
-use chrono_tz::Tz;
-
 use crate::error::{Error, Result};
 use crate::limits;
+use crate::time::{self, LocalDateTime, LocalInstant, SignedDuration, TimeZone, Timestamp};
 
 /// A uniform sequence of intervals in absolute time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IntervalGrid {
-    start_utc: DateTime<Utc>,
+    start_utc: Timestamp,
     interval_minutes: u32,
     count: usize,
-    timezone: Tz,
+    timezone: TimeZone,
 }
 
 impl IntervalGrid {
@@ -40,10 +38,10 @@ impl IntervalGrid {
     /// the local clock as well, so no accepted interval can straddle a local tariff
     /// hour or month.
     pub fn new(
-        start_utc: DateTime<Utc>,
+        start_utc: Timestamp,
         interval_minutes: u32,
         count: usize,
-        timezone: Tz,
+        timezone: TimeZone,
     ) -> Result<Self> {
         if !(limits::MIN_INTERVAL_MINUTES..=limits::MAX_INTERVAL_MINUTES)
             .contains(&interval_minutes)
@@ -95,8 +93,8 @@ impl IntervalGrid {
                 )
             })?;
         if start_utc
-            .checked_add_signed(TimeDelta::minutes(span_minutes))
-            .is_none()
+            .checked_add(SignedDuration::from_mins(span_minutes))
+            .is_err()
         {
             return Err(Error::validation(
                 "validation.interval_span",
@@ -104,37 +102,37 @@ impl IntervalGrid {
                 "the dataset end would fall outside the supported timestamp range",
             ));
         }
-        let grid = Self {
-            start_utc,
-            interval_minutes,
-            count,
-            timezone,
-        };
-        let local_start = start_utc.with_timezone(&timezone);
-        if !is_local_boundary(&local_start, interval_minutes) {
+        let name = time::zone_name(&timezone);
+        if !is_local_boundary(timezone.to_datetime(start_utc), interval_minutes) {
             return Err(Error::validation(
                 "validation.interval_start_alignment",
                 "dataset.start_utc",
                 format!(
-                    "the first interval begins at {} in {timezone}, which is not aligned to a \
+                    "the first interval begins at {} in {name}, which is not aligned to a \
                      {interval_minutes}-minute local clock boundary. Align the source export before \
                      importing it.",
-                    local_start.to_rfc3339()
+                    time::rfc3339_in(start_utc, &timezone)
                 ),
             ));
         }
+        let grid = Self {
+            start_utc,
+            interval_minutes,
+            count,
+            timezone: timezone.clone(),
+        };
         for index in 1..=count {
-            let local = grid.start_of(index).with_timezone(&timezone);
-            if !is_local_boundary(&local, interval_minutes) {
+            let boundary = grid.start_of(index);
+            if !is_local_boundary(timezone.to_datetime(boundary), interval_minutes) {
                 return Err(Error::validation(
                     "validation.interval_timezone_alignment",
                     "dataset.interval_grid",
                     format!(
-                        "interval boundary {index} lands at {} in {timezone}, which is not aligned \
+                        "interval boundary {index} lands at {} in {name}, which is not aligned \
                          to the {interval_minutes}-minute local clock after a timezone-offset \
                          transition. Use a shorter interval that remains locally aligned, or \
                          provide a span that does not cross this transition.",
-                        local.to_rfc3339()
+                        time::rfc3339_in(boundary, &timezone)
                     ),
                 ));
             }
@@ -162,8 +160,8 @@ impl IntervalGrid {
 
     /// The site timezone.
     #[must_use]
-    pub fn timezone(&self) -> Tz {
-        self.timezone
+    pub fn timezone(&self) -> &TimeZone {
+        &self.timezone
     }
 
     /// Instant at which interval `index` begins.
@@ -172,36 +170,36 @@ impl IntervalGrid {
     /// well-defined instant (the grid is uniform), which keeps the arithmetic
     /// total and lets [`Self::end_utc`] be expressed as `start_utc(count)`.
     #[must_use]
-    pub fn start_of(&self, index: usize) -> DateTime<Utc> {
-        self.start_utc + TimeDelta::minutes(i64::from(self.interval_minutes) * index as i64)
+    pub fn start_of(&self, index: usize) -> Timestamp {
+        self.start_utc + SignedDuration::from_mins(i64::from(self.interval_minutes) * index as i64)
     }
 
     /// Instant at which interval `index` ends, which is when `index + 1` begins.
     #[must_use]
-    pub fn end_of(&self, index: usize) -> DateTime<Utc> {
+    pub fn end_of(&self, index: usize) -> Timestamp {
         self.start_of(index + 1)
     }
 
     /// Instant at which the whole grid begins.
     #[must_use]
-    pub fn start_utc(&self) -> DateTime<Utc> {
+    pub fn start_utc(&self) -> Timestamp {
         self.start_utc
     }
 
     /// Instant at which the whole grid ends, exclusive.
     #[must_use]
-    pub fn end_utc(&self) -> DateTime<Utc> {
+    pub fn end_utc(&self) -> Timestamp {
         self.start_of(self.count)
     }
 
     /// The index of the interval containing `instant`, or `None` if it is outside
     /// the grid.
     #[must_use]
-    pub fn index_containing(&self, instant: DateTime<Utc>) -> Option<usize> {
+    pub fn index_containing(&self, instant: Timestamp) -> Option<usize> {
         if instant < self.start_utc || instant >= self.end_utc() {
             return None;
         }
-        let elapsed = (instant - self.start_utc).num_minutes();
+        let elapsed = (instant - self.start_utc).as_mins();
         usize::try_from(elapsed / i64::from(self.interval_minutes)).ok()
     }
 
@@ -212,11 +210,11 @@ impl IntervalGrid {
     /// interval — changing the grid — or silently round, which is a repair. Both
     /// are refused; the caller gets `None` and turns it into a validation error.
     #[must_use]
-    pub fn boundary_index(&self, instant: DateTime<Utc>) -> Option<usize> {
+    pub fn boundary_index(&self, instant: Timestamp) -> Option<usize> {
         if instant < self.start_utc || instant > self.end_utc() {
             return None;
         }
-        let elapsed_seconds = (instant - self.start_utc).num_seconds();
+        let elapsed_seconds = (instant - self.start_utc).as_secs();
         let interval_seconds = i64::from(self.interval_minutes) * 60;
         if elapsed_seconds % interval_seconds != 0 {
             return None;
@@ -232,15 +230,15 @@ impl IntervalGrid {
     /// an accepted interval never straddles two local months.
     #[must_use]
     pub fn local_month_of(&self, index: usize) -> (i32, u32) {
-        let local = self.start_of(index).with_timezone(&self.timezone);
-        (local.year(), local.month())
+        let local = self.timezone.to_datetime(self.start_of(index));
+        (i32::from(local.year()), local.month().unsigned_abs().into())
     }
 }
 
-fn is_local_boundary(local: &DateTime<Tz>, interval_minutes: u32) -> bool {
+fn is_local_boundary(local: LocalDateTime, interval_minutes: u32) -> bool {
     local.second() == 0
-        && local.nanosecond() == 0
-        && local.minute().is_multiple_of(interval_minutes)
+        && local.subsec_nanosecond() == 0
+        && u32::from(local.minute().unsigned_abs()).is_multiple_of(interval_minutes)
 }
 
 /// Convert a naive local timestamp to UTC, refusing to guess.
@@ -252,35 +250,32 @@ fn is_local_boundary(local: &DateTime<Tz>, interval_minutes: u32) -> bool {
 /// names the two candidate instants (or the gap) so the user can fix the export
 /// at its source — normally by re-exporting with UTC offsets.
 pub fn resolve_local(
-    timezone: Tz,
-    naive: chrono::NaiveDateTime,
+    timezone: &TimeZone,
+    naive: LocalDateTime,
     line: Option<u64>,
-) -> Result<DateTime<Utc>> {
-    use chrono::TimeZone;
-
-    let mapped = timezone.from_local_datetime(&naive);
-    if let Some(resolved) = mapped.single() {
-        return Ok(resolved.with_timezone(&Utc));
-    }
-    match (mapped.earliest(), mapped.latest()) {
-        (Some(earliest), Some(latest)) => Err(Error::import(
+) -> Result<Timestamp> {
+    let name = time::zone_name(timezone);
+    let naive_text = time::local_text(naive);
+    match time::local_instant(timezone, naive) {
+        LocalInstant::Single(resolved) => Ok(resolved),
+        LocalInstant::Twice(earliest, latest) => Err(Error::import(
             "import.ambiguous_local_time",
             line,
             Some("timestamp"),
             format!(
-                "local time {naive} occurs twice in {timezone} because of the daylight-saving \
+                "local time {naive_text} occurs twice in {name} because of the daylight-saving \
                  transition; it could mean {earliest_utc} or {latest_utc}. Re-export the data with \
                  UTC offsets (for example 2024-11-03T01:30:00-04:00).",
-                earliest_utc = earliest.with_timezone(&Utc).to_rfc3339(),
-                latest_utc = latest.with_timezone(&Utc).to_rfc3339(),
+                earliest_utc = time::rfc3339(earliest),
+                latest_utc = time::rfc3339(latest),
             ),
         )),
-        _ => Err(Error::import(
+        LocalInstant::Never => Err(Error::import(
             "import.nonexistent_local_time",
             line,
             Some("timestamp"),
             format!(
-                "local time {naive} does not exist in {timezone}; the clock skips it at the \
+                "local time {naive_text} does not exist in {name}; the clock skips it at the \
                  daylight-saving transition. Check the source system's timezone handling, or \
                  re-export the data with UTC offsets."
             ),
@@ -289,8 +284,8 @@ pub fn resolve_local(
 }
 
 /// Parse an IANA timezone name.
-pub fn parse_timezone(name: &str) -> Result<Tz> {
-    name.parse::<Tz>().map_err(|_| {
+pub fn parse_timezone(name: &str) -> Result<TimeZone> {
+    time::zone(name).ok_or_else(|| {
         Error::validation(
             "validation.unknown_timezone",
             "site.timezone",
@@ -305,27 +300,25 @@ pub fn parse_timezone(name: &str) -> Result<Tz> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDate;
 
-    fn utc(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
-        NaiveDate::from_ymd_opt(y, m, d)
-            .unwrap()
-            .and_hms_opt(h, min, 0)
-            .unwrap()
-            .and_utc()
+    fn naive(y: i16, m: i8, d: i8, h: i8, min: i8) -> LocalDateTime {
+        jiff::civil::datetime(y, m, d, h, min, 0, 0)
     }
 
-    fn naive(y: i32, m: u32, d: u32, h: u32, min: u32) -> chrono::NaiveDateTime {
-        NaiveDate::from_ymd_opt(y, m, d)
+    fn utc(y: i16, m: i8, d: i8, h: i8, min: i8) -> Timestamp {
+        jiff::tz::Offset::UTC
+            .to_timestamp(naive(y, m, d, h, min))
             .unwrap()
-            .and_hms_opt(h, min, 0)
-            .unwrap()
+    }
+
+    fn zone(name: &str) -> TimeZone {
+        time::zone(name).unwrap()
     }
 
     #[test]
     fn grid_arithmetic_is_uniform_in_absolute_time() {
         let grid =
-            IntervalGrid::new(utc(2024, 1, 1, 0, 0), 15, 96, chrono_tz::America::New_York).unwrap();
+            IntervalGrid::new(utc(2024, 1, 1, 0, 0), 15, 96, zone("America/New_York")).unwrap();
         assert!((grid.hours() - 0.25).abs() < 1e-12);
         assert_eq!(grid.start_of(0), utc(2024, 1, 1, 0, 0));
         assert_eq!(grid.start_of(4), utc(2024, 1, 1, 1, 0));
@@ -335,7 +328,7 @@ mod tests {
 
     #[test]
     fn boundary_index_refuses_mid_interval_instants() {
-        let grid = IntervalGrid::new(utc(2024, 1, 1, 0, 0), 15, 96, chrono_tz::UTC).unwrap();
+        let grid = IntervalGrid::new(utc(2024, 1, 1, 0, 0), 15, 96, zone("UTC")).unwrap();
         assert_eq!(grid.boundary_index(utc(2024, 1, 1, 0, 30)), Some(2));
         // 07 minutes past is inside interval 0, not on a boundary.
         assert_eq!(grid.boundary_index(utc(2024, 1, 1, 0, 7)), None);
@@ -344,22 +337,16 @@ mod tests {
         assert_eq!(grid.boundary_index(utc(2024, 1, 2, 0, 0)), Some(96));
         assert_eq!(grid.index_containing(utc(2024, 1, 2, 0, 0)), None);
         assert_eq!(grid.boundary_index(utc(2023, 12, 31, 23, 45)), None);
-        let with_subseconds = utc(2024, 1, 1, 0, 30).with_nanosecond(1).unwrap();
+        let with_subseconds = utc(2024, 1, 1, 0, 30) + SignedDuration::from_nanos(1);
         assert_eq!(grid.boundary_index(with_subseconds), None);
     }
 
     #[test]
     fn a_grid_may_not_begin_midway_through_its_local_interval() {
-        assert!(IntervalGrid::new(
-            utc(2024, 1, 31, 23, 30),
-            60,
-            2,
-            chrono_tz::America::New_York,
-        )
-        .is_err());
         assert!(
-            IntervalGrid::new(utc(2024, 2, 1, 5, 0), 60, 2, chrono_tz::America::New_York,).is_ok()
+            IntervalGrid::new(utc(2024, 1, 31, 23, 30), 60, 2, zone("America/New_York"),).is_err()
         );
+        assert!(IntervalGrid::new(utc(2024, 2, 1, 5, 0), 60, 2, zone("America/New_York")).is_ok());
     }
 
     #[test]
@@ -369,21 +356,21 @@ mod tests {
         // on 02:30 after the change and can no longer be assigned wholly to local
         // tariff hours. Thirty-minute intervals remain aligned and are accepted.
         let start = utc(2024, 10, 5, 13, 30); // 2024-10-06 00:00 +10:30
-        let error = IntervalGrid::new(start, 60, 4, chrono_tz::Australia::Lord_Howe).unwrap_err();
+        let error = IntervalGrid::new(start, 60, 4, zone("Australia/Lord_Howe")).unwrap_err();
         assert_eq!(error.code(), "validation.interval_timezone_alignment");
         assert!(error.to_string().contains("02:30:00"));
-        assert!(IntervalGrid::new(start, 30, 8, chrono_tz::Australia::Lord_Howe).is_ok());
+        assert!(IntervalGrid::new(start, 30, 8, zone("Australia/Lord_Howe")).is_ok());
     }
 
     #[test]
     fn intervals_must_divide_an_hour() {
         let start = utc(2024, 1, 1, 0, 0);
-        assert!(IntervalGrid::new(start, 7, 10, chrono_tz::UTC).is_err());
-        assert!(IntervalGrid::new(start, 0, 10, chrono_tz::UTC).is_err());
-        assert!(IntervalGrid::new(start, 61, 10, chrono_tz::UTC).is_err());
+        assert!(IntervalGrid::new(start, 7, 10, zone("UTC")).is_err());
+        assert!(IntervalGrid::new(start, 0, 10, zone("UTC")).is_err());
+        assert!(IntervalGrid::new(start, 61, 10, zone("UTC")).is_err());
         for good in [1, 5, 15, 30, 60] {
             assert!(
-                IntervalGrid::new(start, good, 10, chrono_tz::UTC).is_ok(),
+                IntervalGrid::new(start, good, 10, zone("UTC")).is_ok(),
                 "{good}"
             );
         }
@@ -393,13 +380,13 @@ mod tests {
     fn empty_and_oversized_grids_are_rejected() {
         let start = utc(2024, 1, 1, 0, 0);
         assert_eq!(
-            IntervalGrid::new(start, 15, 0, chrono_tz::UTC)
+            IntervalGrid::new(start, 15, 0, zone("UTC"))
                 .unwrap_err()
                 .code(),
             "validation.empty_dataset"
         );
         assert_eq!(
-            IntervalGrid::new(start, 15, limits::MAX_INTERVALS + 1, chrono_tz::UTC)
+            IntervalGrid::new(start, 15, limits::MAX_INTERVALS + 1, zone("UTC"))
                 .unwrap_err()
                 .code(),
             "limit.intervals"
@@ -408,8 +395,8 @@ mod tests {
 
     #[test]
     fn a_grid_span_may_not_overflow_the_supported_timestamp_range() {
-        let start = DateTime::<Utc>::MAX_UTC - TimeDelta::minutes(30);
-        let error = IntervalGrid::new(start, 60, 2, chrono_tz::UTC).unwrap_err();
+        let start = Timestamp::MAX - SignedDuration::from_mins(30);
+        let error = IntervalGrid::new(start, 60, 2, zone("UTC")).unwrap_err();
         assert_eq!(error.code(), "validation.interval_span");
     }
 
@@ -418,7 +405,7 @@ mod tests {
         // 2024-03-10 02:30 does not exist in America/New_York: 02:00 EST becomes
         // 03:00 EDT.
         let error = resolve_local(
-            chrono_tz::America::New_York,
+            &zone("America/New_York"),
             naive(2024, 3, 10, 2, 30),
             Some(9),
         )
@@ -432,7 +419,7 @@ mod tests {
         // 2024-11-03 01:30 happens twice in America/New_York: once at -04:00 and
         // once at -05:00.
         let error = resolve_local(
-            chrono_tz::America::New_York,
+            &zone("America/New_York"),
             naive(2024, 11, 3, 1, 30),
             Some(9),
         )
@@ -446,10 +433,10 @@ mod tests {
     #[test]
     fn unambiguous_local_times_resolve() {
         let resolved =
-            resolve_local(chrono_tz::America::New_York, naive(2024, 6, 1, 12, 0), None).unwrap();
+            resolve_local(&zone("America/New_York"), naive(2024, 6, 1, 12, 0), None).unwrap();
         assert_eq!(resolved, utc(2024, 6, 1, 16, 0)); // EDT is UTC-4
         let resolved =
-            resolve_local(chrono_tz::America::New_York, naive(2024, 1, 1, 12, 0), None).unwrap();
+            resolve_local(&zone("America/New_York"), naive(2024, 1, 1, 12, 0), None).unwrap();
         assert_eq!(resolved, utc(2024, 1, 1, 17, 0)); // EST is UTC-5
     }
 
@@ -458,7 +445,7 @@ mod tests {
         // 2024-02-01 02:00 UTC is still 2024-01-31 21:00 in New York, so the
         // interval belongs to January's demand-charge bucket.
         let grid =
-            IntervalGrid::new(utc(2024, 2, 1, 2, 0), 60, 24, chrono_tz::America::New_York).unwrap();
+            IntervalGrid::new(utc(2024, 2, 1, 2, 0), 60, 24, zone("America/New_York")).unwrap();
         assert_eq!(grid.local_month_of(0), (2024, 1));
         assert_eq!(grid.local_month_of(3), (2024, 2)); // 05:00 UTC = 00:00 EST
     }
