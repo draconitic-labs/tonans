@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::canonical::{canonical_hash, canonical_value, Hash};
@@ -110,7 +110,8 @@ pub struct RunResult {
     pub model_input_hash: Hash,
     /// When the run happened. Excluded from every hash above, so that a rerun of
     /// the same inputs is bit-identical apart from this line.
-    pub generated_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub generated_utc: Timestamp,
 
     /// The baseline everything is compared against.
     pub baseline_scenario_id: String,
@@ -225,7 +226,8 @@ struct ModelInputs<'a> {
 #[derive(Serialize)]
 struct ModelDatasetInputs<'a> {
     interval_minutes: u32,
-    start_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    start_utc: Timestamp,
     interval_count: usize,
     series: BTreeMap<SeriesKind, &'a [f64]>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -294,7 +296,7 @@ fn check_run_size(scenarios: usize, intervals: usize) -> Result<()> {
 /// Run every scenario in `project`.
 ///
 /// `now_utc` is injected; this crate has no clock.
-pub fn run_project(project: &Project, now_utc: DateTime<Utc>) -> Result<RunResult> {
+pub fn run_project(project: &Project, now_utc: Timestamp) -> Result<RunResult> {
     let grid = project.validate_runnable()?;
     if let Some(dataset) = &project.dataset {
         check_run_size(project.scenarios.len(), dataset.interval_count)?;

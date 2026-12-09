@@ -1,5 +1,5 @@
-use chrono::{TimeZone, Utc};
 use std::collections::BTreeMap;
+use tonans_core::time::{SignedDuration, Timestamp};
 
 use tonans_core::csvimport::{self, ColumnMapping, ImportRequest, ImportUnit, MappedColumn};
 use tonans_core::engine::{self, EngineInput, EngineOptions, EngineResult};
@@ -12,8 +12,8 @@ use tonans_core::timegrid::IntervalGrid;
 
 const TOLERANCE: f64 = 1e-9;
 
-fn start() -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
+fn start() -> Timestamp {
+    "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap()
 }
 
 fn battery() -> BatterySpec {
@@ -53,7 +53,8 @@ fn simulate(
 ) -> EngineResult {
     assert_eq!(load_kw.len(), generation_kw.len());
     let count = load_kw.len();
-    let grid = IntervalGrid::new(start(), 60, count, chrono_tz::UTC).unwrap();
+    let grid =
+        IntervalGrid::new(start(), 60, count, tonans_core::time::zone("UTC").unwrap()).unwrap();
     let zero = vec![0.0; count];
     let periods = vec![0; count];
     let outage = vec![false; count];
@@ -126,7 +127,7 @@ fn battery_export_does_not_hide_directly_self_consumed_generation() {
     let dispatch = DispatchPolicy::ManualSchedule {
         entries: vec![ScheduleEntry {
             start_utc: start(),
-            end_utc: start() + chrono::TimeDelta::hours(1),
+            end_utc: start() + SignedDuration::from_hours(1),
             battery_power_kw: 5.0,
         }],
     };
@@ -173,12 +174,12 @@ fn mixed_generation_and_grid_storage_is_attributed_pro_rata() {
         entries: vec![
             ScheduleEntry {
                 start_utc: start(),
-                end_utc: start() + chrono::TimeDelta::hours(1),
+                end_utc: start() + SignedDuration::from_hours(1),
                 battery_power_kw: -10.0,
             },
             ScheduleEntry {
-                start_utc: start() + chrono::TimeDelta::hours(1),
-                end_utc: start() + chrono::TimeDelta::hours(2),
+                start_utc: start() + SignedDuration::from_hours(1),
+                end_utc: start() + SignedDuration::from_hours(2),
                 battery_power_kw: 10.0,
             },
         ],
@@ -218,7 +219,7 @@ fn cold_capacity_is_inaccessible_until_warming_without_destroying_energy() {
     let dispatch = DispatchPolicy::ManualSchedule {
         entries: vec![ScheduleEntry {
             start_utc: start(),
-            end_utc: start() + chrono::TimeDelta::hours(3),
+            end_utc: start() + SignedDuration::from_hours(3),
             battery_power_kw: 100.0,
         }],
     };
@@ -263,10 +264,10 @@ fn minimum_soc_includes_the_post_loss_state_before_same_interval_recharge() {
     let mut scenario = scenario(DispatchPolicy::SelfConsumption, 20.001, spec);
     scenario.outage.windows.push(OutageWindow {
         start_utc: start(),
-        end_utc: start() + chrono::TimeDelta::hours(1),
+        end_utc: start() + SignedDuration::from_hours(1),
         label: "Recharge after floor".to_string(),
     });
-    let grid = IntervalGrid::new(start(), 60, 1, chrono_tz::UTC).unwrap();
+    let grid = IntervalGrid::new(start(), 60, 1, tonans_core::time::zone("UTC").unwrap()).unwrap();
     let zero = [0.0];
     let generation = [10.0];
     let periods = [0];

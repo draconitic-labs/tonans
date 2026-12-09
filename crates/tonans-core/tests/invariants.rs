@@ -16,7 +16,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use chrono::{DateTime, NaiveDate, TimeDelta, TimeZone, Utc};
+use jiff::civil::Date;
 use tonans_core::csvimport::{self, ColumnMapping, ImportRequest, ImportUnit, MappedColumn};
 use tonans_core::engine::{
     self, CostSummary, EnergySummary, EngineOptions, IntervalRow, ResolvedInput,
@@ -27,6 +27,7 @@ use tonans_core::schema::{
     OutageSpec, OutageWindow, Project, RateSource, ReplacementSpec, Scenario, ScheduleEntry,
     SeriesKind, Site, TariffSpec, TemperatureDerate, TemperatureDeratePoint,
 };
+use tonans_core::time::{SignedDuration, Timestamp};
 
 /// The residual the engine itself is willing to attribute to floating point. Every
 /// tolerance here is the same one, so this suite cannot be looser than the model.
@@ -771,7 +772,8 @@ fn the_same_project_run_twice_produces_identical_results() {
 
     // The injected clock reaches `generated_utc` and nothing else. Rerunning an hour
     // later must not move one number, and `results_hash` is what proves it.
-    let later = run::run_project(&project, now() + TimeDelta::hours(1)).expect("a later run");
+    let later =
+        run::run_project(&project, now() + SignedDuration::from_hours(1)).expect("a later run");
     assert_ne!(
         later.generated_utc, first.generated_utc,
         "the injected clock never reached the result"
@@ -1133,41 +1135,43 @@ const TEMPERATURE_C: [f64; 24] = [
 /// Cloud cover, one factor per day of the week.
 const SKY: [f64; 7] = [1.0, 0.85, 0.35, 1.0, 0.9, 0.55, 0.95];
 
-fn now() -> DateTime<Utc> {
-    DateTime::from_timestamp(NOW_UNIX, 0).expect("a valid instant")
+fn now() -> Timestamp {
+    Timestamp::from_second(NOW_UNIX).expect("a valid instant")
 }
 
-fn flagship_start() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2024, 1, 25).expect("a real date")
+fn flagship_start() -> Date {
+    jiff::civil::date(2024, 1, 25)
 }
 
-fn sweep_start() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2024, 1, 8).expect("a real date")
+fn sweep_start() -> Date {
+    jiff::civil::date(2024, 1, 8)
 }
 
 /// Local midnight on `day`, as UTC. January in `America/New_York` is UTC-05:00.
-fn local_midnight_utc(day: NaiveDate) -> DateTime<Utc> {
-    Utc.from_utc_datetime(&day.and_hms_opt(5, 0, 0).expect("a real time"))
+fn local_midnight_utc(day: Date) -> Timestamp {
+    jiff::tz::Offset::UTC
+        .to_timestamp(day.at(5, 0, 0, 0))
+        .expect("a real instant")
 }
 
-fn flagship_interval_utc(index: usize) -> DateTime<Utc> {
-    local_midnight_utc(flagship_start()) + TimeDelta::hours(index as i64)
+fn flagship_interval_utc(index: usize) -> Timestamp {
+    local_midnight_utc(flagship_start()) + SignedDuration::from_hours(index as i64)
 }
 
-fn sweep_interval_utc(index: usize) -> DateTime<Utc> {
-    local_midnight_utc(sweep_start()) + TimeDelta::hours(index as i64)
+fn sweep_interval_utc(index: usize) -> Timestamp {
+    local_midnight_utc(sweep_start()) + SignedDuration::from_hours(index as i64)
 }
 
-fn csv(start: NaiveDate, intervals: usize) -> Vec<u8> {
+fn csv(start: Date, intervals: usize) -> Vec<u8> {
     let mut text = String::from(
         "timestamp,load_kw,critical_kw,pv_kw,import_usd_kwh,export_usd_kwh,temperature_c,period\n",
     );
-    let first = start.and_hms_opt(0, 0, 0).expect("a real time");
+    let first = start.at(0, 0, 0, 0);
 
     for index in 0..intervals {
         let hour = index % 24;
         let day = index / 24;
-        let local = first + TimeDelta::hours(index as i64);
+        let local = first + SignedDuration::from_hours(index as i64);
 
         let load = LOAD_KW[hour];
         let on_peak = (14..=19).contains(&hour);
@@ -1176,7 +1180,7 @@ fn csv(start: NaiveDate, intervals: usize) -> Vec<u8> {
             text,
             "{timestamp}-05:00,{load:.3},{critical:.3},{generation:.3},{import_price:.4},\
              {export_price:.4},{temperature:.2},{period}",
-            timestamp = local.format("%Y-%m-%dT%H:%M:%S"),
+            timestamp = local.strftime("%Y-%m-%dT%H:%M:%S"),
             critical = load * 0.45,
             generation = PV_KW[hour] * SKY[day % SKY.len()],
             import_price = if on_peak { 0.28 } else { 0.09 } + (day % 5) as f64 * 0.005,
@@ -1238,7 +1242,7 @@ fn import_request() -> ImportRequest {
     }
 }
 
-fn base_project(id: &str, name: &str, start: NaiveDate, intervals: usize) -> Project {
+fn base_project(id: &str, name: &str, start: Date, intervals: usize) -> Project {
     let site = Site {
         timezone: TIMEZONE.to_string(),
         currency: "USD".to_string(),
