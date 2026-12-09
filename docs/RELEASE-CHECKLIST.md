@@ -95,6 +95,43 @@ but they do not drive the interface. Confirm visible units, warnings, source-flo
 assumption text, sensitivity results, saved exports, and project reopening. Record the
 tested package digest when this passes.
 
+**2026-12-08, the window moved from Tauri to wisp and wisp-webview: a smoke run, not the
+walkthrough.** The walkthrough below was of the Tauri window and has not been repeated for the
+new one. What was run, on Fedora 44 with WebKitGTK 2.54.3 and GTK 3.24.52, in a headless sway
+(a real Wayland compositor, 1280x900) with no session bus, driven by an AI agent through a
+virtual pointer and keyboard and checked by screenshots, on a release build of SHA-256
+`baedfe98619620a3...` from the branch that made the change:
+
+- The window carried the app id `com.draconiticlabs.tonans`. The demo project opened, all
+  scenarios ran, and an export wrote its eight files.
+- With no session bus, Save as answered `desktop.dialog_failed` on screen, from the command's
+  worker thread. Show in file manager took its fallback of opening the folder, and both links
+  in Help reached a stand-in for `xdg-open` as `https://github.com/draconitic-labs/tonans` and
+  `mailto:support@draconitic.com`. Choose a CSV file opened WebKitGTK's own file chooser.
+- Quit, and the window's close box, over an unsaved edit opened the quit dialog. Enter kept
+  working, Escape cancelled, and closing the dialog kept working. Quit without saving exited
+  0 and the edit was not written. Ctrl+Q with nothing unsaved exited 0, and so did closing the
+  window.
+- A workspace path that is a file opened the startup error window with the reason and its
+  code, and Enter or Escape there exited 1.
+
+The release workflow's manual run 48208042305 on that branch passed both jobs. On Ubuntu
+22.04, cargo-about's notices for `tonans-desktop` list wisp-webview, and
+`packaging/linux/package.sh` built `Tonans_0.1.0_amd64.deb`, which depends on
+`libc6 (>= 2.34), libgcc-s1, libwebkit2gtk-4.1-0, libgtk-3-0`, and
+`Tonans-0.1.0-1.x86_64.rpm`, which requires `libwebkit2gtk-4.1.so.0` and `libgtk-3.so.0`
+and whose digests passed `rpm -Kv`. Every check the job made of the Tauri packages passed
+again. The .deb installed with apt, which pulled in WebKitGTK 2.50.4, and the installed
+window then ran under Xvfb for 25 seconds with an empty environment, printing no error and
+installing the demo project. On Windows, `verify-package.ps1` and `smoke.ps1` passed, once
+the verifier's check for siphasher's licence file became a check for any file named
+`COPYING` (siphasher left with Tauri; run 48207439224 failed on that check alone). CI run
+48208050627 ran the desktop crate's tests on Windows as well as Ubuntu.
+
+Not covered: X11, Windows, HiDPI and assistive technology in this window; an import, a
+sensitivity study, and a relaunch and reopen in it; the real file-manager service, link
+handler and save dialog.
+
 Passed 2026-11-04 on Linux in the Tauri window (WebKitGTK 2.54), against source revision
 `cdc8bd7` and a release binary with SHA-256 `b8fb5b480ffac3ac...`. It was run on a
 virtual X display, with no session bus and no window manager, and driven by an AI agent using
@@ -238,10 +275,7 @@ cargo +1.96.1-x86_64-pc-windows-gnullvm test `
 
 The package holds the `tonans` command, so these name its crates. The desktop shell is
 gated separately in CI. Formatting and Clippy run with `--workspace` on Ubuntu and on the
-default Windows target. Tests run with `--workspace` on Ubuntu. On Windows they run with
-`--exclude tonans-desktop`, because the shell's test binary has no application manifest and
-cannot load there; its tests are platform-neutral, and the release build still covers the
-binary.
+default Windows target, and so do the tests.
 
 The page's own rules are tested under Node, with nothing else installed:
 
@@ -278,16 +312,11 @@ cargo audit --deny warnings
 
 Audit the locked tree. Any advisory is dispositioned explicitly; compatibility pins
 are not blanket exceptions. CI uses the same command, so a new warning fails the job.
-`.cargo/audit.toml` holds the list below, and nothing else may be added to it without a row
-here. Each of these comes from a stack the Tauri version pins, so check them again whenever
-Tauri moves.
-
-| Advisory | Crate | What it is | Why it is accepted for now |
-|---|---|---|---|
-| RUSTSEC-2026-0370 | zvariant 5.15.1 | Unmaintained, merged into zbus 6 | No patched release. Linux only, through zbus 5 under tauri-plugin-opener, for the one call asking the local file manager to show a folder. |
-| RUSTSEC-2026-0371 | zbus_names 4.3.5 | Unmaintained, merged into zbus 6 | As above. |
-| RUSTSEC-2026-0372 | zvariant_derive 5.15.1 | Unmaintained, merged into zbus 6 | As above, at compile time. |
-| RUSTSEC-2026-0543 | chrono 0.4.45 | Unmaintained | Not built. Tonans uses jiff. chrono is in `Cargo.lock` only because serde_with, under tauri-utils, names it in a weak feature, which Cargo records without building; `cargo tree --target all -e all -i chrono` prints nothing. |
+`.cargo/audit.toml` holds the advisories accepted, and nothing may be added to it without a
+row here saying why and what would end it. It holds none. The four it held came from the
+Tauri stack (zvariant, zbus_names and zvariant_derive through zbus 5, and chrono through
+tauri-utils), and left with it on 2026-12-08, when the window moved to wisp and the locked
+tree went from 452 packages to 40.
 
 ### Production package
 

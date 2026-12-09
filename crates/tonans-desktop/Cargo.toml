@@ -1,6 +1,6 @@
 [package]
 name = "tonans-desktop"
-description = "Tonans in a native window: the loopback server running in-process, shown in a Tauri webview."
+description = "Tonans in a native window: the loopback server running in-process, shown in the system webview through wisp."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,21 +18,14 @@ tonans-app = { path = "../tonans-app" }
 serde.workspace = true
 serde_json.workspace = true
 
-# `custom-protocol` tells Tauri this is a production build. The Tauri CLI normally sets
-# it; setting it here means a plain `cargo build --release` produces the real thing, so
-# neither the install script nor CI needs Node.
-tauri = { version = "2", features = ["custom-protocol"] }
-# Both plugins are called from Rust only. No capability grants the page either plugin's
-# commands, so a page can never name a path or a URL. See `src/main.rs`.
-tauri-plugin-dialog = "2"
-tauri-plugin-opener = "2"
-
-# Used on Linux to name the program after the app id through GLib's process API.
-[target.'cfg(target_os = "linux")'.dependencies]
-glib = "0.22"
-
-[build-dependencies]
-tauri-build = { version = "2", features = [] }
+# wisp is a GUI toolkit with no dependencies of its own; wisp-webview is its opt-in
+# add-on that shows web content in a wisp window through the operating system's own
+# engine (WebKitGTK, WebView2, WKWebView), loaded at run time. Neither needs a build
+# step, a C toolchain, or development packages. wisp is named as wisp-webview names it,
+# with no branch, tag or rev, so that both use one wisp: Cargo.lock pins the commit of each,
+# and `cargo update -p wisp -p wisp-webview` is the deliberate step that moves them.
+wisp = { git = "https://github.com/draconitic-labs/wisp" }
+wisp-webview = { git = "https://github.com/draconitic-labs/wisp-webview" }
 
 [lints]
 workspace = true

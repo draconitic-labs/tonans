@@ -6,7 +6,7 @@ Tonans is three Rust crates:
 tonans-core     Deterministic model, project store, reports, and exports.
 tonans-app      Loopback HTTP server, embedded UI, launch token, audited clock read,
                 and the headless `tonans` command.
-tonans-desktop  The application: a Tauri window showing that server's UI, in-process.
+tonans-desktop  The application: a native window showing that server's UI, in-process.
 ```
 
 The split is a capability boundary. `tonans-core` owns every numeric dependency and
@@ -122,12 +122,21 @@ the webview starts, unless `WEBKIT_DISABLE_DMABUF_RENDERER` or
 `WEBKIT_DMABUF_RENDERER_FORCE_SHM` is already set. Other drivers keep WebKit's defaults.
 `WEBKIT_DISABLE_DMABUF_RENDERER=0` is the way to ask for WebKit's own behaviour.
 
-`tauri.conf.json`'s `identifier` is the app id. The shell names the program after it
-before GTK starts, which is where GTK takes the Wayland app id from. Tauri's
-`enableGTKAppId` is left off, because it also registers on the session bus and that stops
-a second window from opening. `packaging/linux/` holds the menu entry, which is named after
-the same id so that the desktop can match a window to its launcher and icon. A test checks
-that they agree.
+The window is [wisp](https://github.com/draconitic-labs/wisp), a GUI toolkit with no
+dependencies, and its opt-in add-on
+[wisp-webview](https://github.com/draconitic-labs/wisp-webview), which shows a page in the
+operating system's own engine: WebKitGTK and GTK on Linux, loaded when the window opens.
+Neither needs a build step or development packages. The page calls the shell through
+`window.wisp.invoke`, which the add-on answers only for a page whose address passes the
+same check that confines navigation. The quit dialog and the startup error are wisp
+windows.
+
+`APP_ID` in `crates/tonans-desktop/src/main.rs` is the app id. The add-on names the program
+after it before GTK starts, which is where GTK takes the Wayland app id and the X11 window
+class from, and the native dialogs carry the same id. `packaging/linux/` holds the menu
+entry, which is named after the same id so that the desktop can match a window to its
+launcher and icon, and `packaging/linux/package.sh`, which builds the .deb and .rpm from it.
+A test checks that they agree.
 
 The `tonans` command remains for headless runs and as the HTTP boundary the packaged smoke
 test drives. It never opens a browser.
