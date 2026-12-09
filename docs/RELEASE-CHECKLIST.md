@@ -115,6 +115,19 @@ virtual pointer and keyboard and checked by screenshots, on a release build of S
 - A workspace path that is a file opened the startup error window with the reason and its
   code, and Enter or Escape there exited 1.
 
+The release workflow's manual run 48208042305 on that branch passed both jobs. On Ubuntu
+22.04, cargo-about's notices for `tonans-desktop` list wisp-webview, and
+`packaging/linux/package.sh` built `Tonans_0.1.0_amd64.deb`, which depends on
+`libc6 (>= 2.34), libgcc-s1, libwebkit2gtk-4.1-0, libgtk-3-0`, and
+`Tonans-0.1.0-1.x86_64.rpm`, which requires `libwebkit2gtk-4.1.so.0` and `libgtk-3.so.0`
+and whose digests passed `rpm -Kv`. Every check the job made of the Tauri packages passed
+again. The .deb installed with apt, which pulled in WebKitGTK 2.50.4, and the installed
+window then ran under Xvfb for 25 seconds with an empty environment, printing no error and
+installing the demo project. On Windows, `verify-package.ps1` and `smoke.ps1` passed, once
+the verifier's check for siphasher's licence file became a check for any file named
+`COPYING` (siphasher left with Tauri; run 48207439224 failed on that check alone). CI run
+48208050627 ran the desktop crate's tests on Windows as well as Ubuntu.
+
 Not covered: X11, Windows, HiDPI and assistive technology in this window; an import, a
 sensitivity study, and a relaunch and reopen in it; the real file-manager service, link
 handler and save dialog.
