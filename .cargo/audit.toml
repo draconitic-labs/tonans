@@ -1,17 +1,5 @@
-# Each advisory `cargo audit --deny warnings` is told to pass over, and why. None of these
-# has a release Tonans could move to today: each comes from a stack the desktop shell's
-# Tauri version pins. Check this list again whenever Tauri moves. The same reasons are in
-# docs/RELEASE-CHECKLIST.md, under "Dependency audit".
+# Advisories `cargo audit --deny warnings` is told to pass over, and why. There are none.
+# Add one only with a row in docs/RELEASE-CHECKLIST.md, under "Dependency audit", saying
+# why it is accepted and what would end it.
 [advisories]
-ignore = [
-    # zvariant, zbus_names, zvariant_derive: unmaintained, merged into zbus 6, no patched
-    # release. Reached through zbus 5 under tauri-plugin-opener, on Linux only, for the one
-    # call that asks the local file manager to show a folder.
-    "RUSTSEC-2026-0370",
-    "RUSTSEC-2026-0371",
-    "RUSTSEC-2026-0372",
-    # chrono: unmaintained. Not built. Tonans moved to jiff, and chrono stays in Cargo.lock only
-    # because serde_with, under tauri-utils, names it in a weak feature (`chrono_0_4?/std`), which
-    # Cargo records without building. `cargo tree --target all -e all -i chrono` prints nothing.
-    "RUSTSEC-2026-0543",
-]
+ignore = []

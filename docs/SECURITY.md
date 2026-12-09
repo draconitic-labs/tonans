@@ -81,8 +81,10 @@ addition:
 
 - The webview may navigate only within this launch's loopback origin. New windows are
   denied.
-- The shell's commands are granted at launch to this launch's exact origin, port included.
-  There is no capability file, and no plugin command is granted to the page at all.
+- The shell answers commands only from a page on this launch's exact origin, port
+  included: the webview add-on checks the page's address with the same rule that confines
+  navigation, and a call from anywhere else gets no answer. Only the top frame has the
+  bridge, and a command's arguments must be exactly the ones it takes.
 - The page never supplies a path or a URL. To save, it names an artifact, which the
   workspace validates like any other name, and the destination comes from a native dialog
   the user answers. To open a link, it names one of a fixed list. A file saved this way
@@ -90,7 +92,8 @@ addition:
 - The webview runs in incognito mode, with its own small data folder inside the workspace.
 - The shell has no command that runs a program. The operating system is asked to open
   only two things: the user's default handler for a named link, and the file manager on an
-  export. Each happens on an explicit click.
+  export. Each happens on an explicit click, through the desktop portal, or `xdg-open`
+  where there is none.
 
 A handler that panics gets the client a 500 and leaves the server running, rather than
 aborting the process and with it any unsaved work in the window. The 500 carries no panic
@@ -153,7 +156,8 @@ desktop dialog keeps its permissions and, if it is a link, its target.
 
 The server uses a small blocking `std::net` HTTP surface instead of an asynchronous
 framework stack, and the headless command links nothing else. The desktop shell adds
-Tauri and its tree, which is far larger and is why the server does not depend on it. The
+wisp and its wisp-webview add-on, which depend on nothing and load the system's web
+engine when the window opens. The
 exact locked dependency tree, not a prose count, is the source of truth. `unsafe_code` is forbidden workspace-wide, `cargo audit
 --deny warnings` runs as a release gate with each accepted advisory recorded in
 `docs/RELEASE-CHECKLIST.md`, and the shipped package includes a CycloneDX SBOM and the
