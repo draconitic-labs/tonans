@@ -287,6 +287,7 @@ Tauri moves.
 | RUSTSEC-2026-0370 | zvariant 5.15.1 | Unmaintained, merged into zbus 6 | No patched release. Linux only, through zbus 5 under tauri-plugin-opener, for the one call asking the local file manager to show a folder. |
 | RUSTSEC-2026-0371 | zbus_names 4.3.5 | Unmaintained, merged into zbus 6 | As above. |
 | RUSTSEC-2026-0372 | zvariant_derive 5.15.1 | Unmaintained, merged into zbus 6 | As above, at compile time. |
+| RUSTSEC-2026-0543 | chrono 0.4.45 | Unmaintained | Not built. Tonans uses jiff. chrono is in `Cargo.lock` only because serde_with, under tauri-utils, names it in a weak feature, which Cargo records without building; `cargo tree --target all -e all -i chrono` prints nothing. |
 
 ### Production package
 
