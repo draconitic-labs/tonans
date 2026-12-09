@@ -110,7 +110,10 @@ under the workspace the user selects.
 ## Running it
 
 Tonans is a native window: `tonans-desktop` runs the loopback server in-process and
-shows the interface in a Tauri webview. Closing the window ends the application.
+shows the interface in the operating system's own web engine, WebKitGTK on Linux, through
+[wisp](https://github.com/draconitic-labs/wisp) and its
+[wisp-webview](https://github.com/draconitic-labs/wisp-webview) add-on. Closing the window
+ends the application.
 
 To build and install it from this repository on Linux instead:
 
@@ -119,8 +122,9 @@ scripts/install-desktop.sh              # builds a release, then installs under 
 scripts/install-desktop.sh --uninstall  # removes only the files it recognises as its own
 ```
 
-This needs Rust and the WebKitGTK and GTK development packages. The script names them
-if they are missing. Your projects are never touched by installing or uninstalling.
+This needs Rust and nothing else to build. The window needs WebKitGTK 4.1 and GTK 3 to
+open, which it loads when it starts; the script names their packages if they are missing.
+Your projects are never touched by installing or uninstalling.
 
 To run it without installing:
 
@@ -177,8 +181,8 @@ not publish, upload, install, or create a shortcut. The Windows package does not
 the desktop window.
 
 The release workflow, `.github/workflows/release.yml`, runs those three scripts on
-Windows. On Ubuntu 22.04 it builds the desktop `.deb` and `.rpm` with the Tauri bundler
-and the `tonans` tarball, writes each package's third-party notices with cargo-about from
+Windows. On Ubuntu 22.04 it builds the desktop `.deb` and `.rpm` with
+`packaging/linux/package.sh`, which uses dpkg-deb and rpmbuild, and the `tonans` tarball, writes each package's third-party notices with cargo-about from
 `packaging/about.toml`, and runs every binary from its extracted package. A tag run drafts
 a release with all of them and `SHA256SUMS`.
 

@@ -159,11 +159,13 @@ check_build_needs() {
     echo "install-desktop: cargo was not found. Install Rust first: the pinned version is in rust-toolchain.toml." >&2
     return 1
   }
-  if command -v pkg-config >/dev/null 2>&1 && ! pkg-config --exists webkit2gtk-4.1 gtk+-3.0; then
-    echo "install-desktop: the WebKitGTK and GTK development packages are missing." >&2
-    echo "  Fedora:        sudo dnf install webkit2gtk4.1-devel gtk3-devel libsoup3-devel" >&2
-    echo "  Debian/Ubuntu: sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev" >&2
-    return 1
+  # Building needs nothing else. The window loads WebKitGTK and GTK when it opens, so
+  # without them it builds and installs, then says on screen what is missing.
+  if command -v ldconfig >/dev/null 2>&1 \
+    && ! ldconfig -p 2>/dev/null | grep -q 'libwebkit2gtk-4\.1\.so\.0 '; then
+    echo "install-desktop: WebKitGTK 4.1 was not found. The window needs it to open:" >&2
+    echo "  Fedora:        sudo dnf install webkit2gtk4.1 gtk3" >&2
+    echo "  Debian/Ubuntu: sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0" >&2
   fi
 }
 

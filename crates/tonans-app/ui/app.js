@@ -197,7 +197,7 @@ const projectPath = (suffix = '') =>
 
 /** Ask the desktop shell for something only it can do. Rejects with `{ code, message }`. */
 function shell(command, args) {
-  return window.__TAURI__.core.invoke(command, args);
+  return window.wisp.invoke(command, args);
 }
 
 // ---------------------------------------------------------------------------
