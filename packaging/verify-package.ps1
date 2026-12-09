@@ -414,10 +414,13 @@ try {
         if ($problems) { $problems -join '; ' }
     }
 
-    Check 'the bundled notices include siphasher COPYING' {
+    # Some crates keep their licence in COPYING rather than LICENSE (csv, memchr and jiff
+    # do), and the packager must bundle those too. No crate is named, so this does not
+    # depend on any one of them staying in the tree.
+    Check 'the bundled notices include a licence file named COPYING' {
         $notices = Get-Content (Join-Path $work 'NOTICES.md') -Raw
-        if ($notices -notmatch '(?m)^## COPYING \(as shipped with siphasher ') {
-            'siphasher COPYING is absent'
+        if ($notices -notmatch '(?m)^## COPYING \(as shipped with ') {
+            'no COPYING licence file was bundled'
         }
     }
 
