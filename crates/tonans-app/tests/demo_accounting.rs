@@ -1,11 +1,11 @@
 //! What the bundled demo must keep saying, from outside the model.
 
-use chrono::{DateTime, Utc};
 use tonans_app::demo;
 use tonans_core::run;
+use tonans_core::time::Timestamp;
 
-fn now() -> DateTime<Utc> {
-    DateTime::from_timestamp(1_767_225_600, 0).unwrap()
+fn now() -> Timestamp {
+    Timestamp::from_second(1_767_225_600).unwrap()
 }
 
 #[test]
@@ -43,11 +43,11 @@ fn the_demo_hashes_have_not_moved() {
     let result = run::run_project(&demo::build(now()).unwrap(), now()).unwrap();
     assert_eq!(
         result.model_input_hash.as_str(),
-        "sha256:97029af07baaf3143a8afe551d56028d485d5e7bd8bc9a35e8487a0fc571a79e"
+        "sha256:92238b8da69ae426aeae46a7c4f1da8f4cacadf1ade677128bf4bd95f92e63c3"
     );
     assert_eq!(
         result.results_hash().unwrap().as_str(),
-        "sha256:b9512228beb1b6a11e46bdc5285516fb67fd89edc2441575fc29044dbf90abba"
+        "sha256:f08ea1ea1fe9defc50ab06b08681f0009b9ac59280243d9294dc034ca176d6b5"
     );
 }
 

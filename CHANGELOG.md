@@ -3,6 +3,47 @@
 Changes that affect what Tonans tells you. A change to a number moves `MODEL_VERSION`, which
 is part of the model input hash, so a result names the model that produced it.
 
+## Model 1.2.1
+
+**Local time now follows the IANA time zone database release 2026f.** Tonans read its time
+zones from release 2025b until now. Since then, several places have changed their clocks. For a
+site in one of them, Tonans used the old offset after the change. That put naive local
+timestamps in an import, demand-charge months, months billed and chart labels an hour off:
+
+| Site | Zones | What changed | Tonans differs from |
+|---|---|---|---|
+| British Columbia | America/Vancouver, Canada/Pacific | Permanent -07:00 | 2026-11-01 |
+| Alberta | America/Edmonton, Canada/Mountain | Permanent -06:00 | 2026-11-01 |
+| Northwest Territories | America/Inuvik, America/Yellowknife | Permanent -06:00 | 2026-11-01 |
+| Manitoba | America/Winnipeg, America/Rainy_River, Canada/Central | Permanent -05:00 | 2026-11-01 |
+| Morocco, Western Sahara | Africa/Casablanca, Africa/El_Aaiun | Permanent +00:00 | 2026-09-20 |
+| Cuba | America/Havana, Cuba | No fall back on 2026-11-01; -04:00 until 2027-11-07 | 2026-11-01 |
+| Moldova | Europe/Chisinau, Europe/Tiraspol | EU transition times since 2022 | 2022-03-27, one hour twice a year |
+| Baja California | America/Tijuana, America/Ensenada, America/Santa_Isabel, Mexico/BajaNorte | Corrected history | 1970-04-26 to 1975-10-26 |
+| Colombia | America/Bogota | Corrected history | 1992-05-02, one day |
+| Iran | Asia/Tehran, Iran | Corrected history | 1979-05-25, one day |
+
+If a project's site is in one of these zones and its data reaches the dates shown, run it
+again. Everywhere else the numbers are unchanged: the bundled demo gives the same numbers as
+model 1.2.0, and so does every test.
+
+The comparison covered every zone Tonans accepts, hour by hour from 1970 to 2040. The
+database is still the copy built into Tonans, never the computer's, so a result does not
+depend on the machine that produced it.
+
+What else moves with this version:
+
+- **Hashes.** `model_input_hash` includes the model version, and `results_hash` includes the
+  model input hash, so both change for every project.
+- **Leap seconds.** An imported timestamp at second 60 is refused as unreadable
+  (`import.bad_timestamp`). Before, it was refused later, as off the interval grid.
+- **Stored timestamps.** A timestamp in a project file or a request must be RFC 3339 with an
+  offset, which is how Tonans writes them. A few looser spellings were accepted before, such
+  as an offset without its colon.
+
+Messages, exports and saved projects write timestamps as before, and the importer accepts the
+same timestamp formats as before. Time zone names are still matched exactly.
+
 ## Model 1.2.0
 
 **Earlier sensitivity studies with a price axis were wrong.** If you made a decision from an

@@ -39,7 +39,7 @@
 //!
 //! # fn main() -> tonans_core::Result<()> {
 //! // The clock is the caller's. This crate never reads one.
-//! let now = chrono::DateTime::from_timestamp(1_767_225_600, 0).expect("a valid instant");
+//! let now = tonans_core::time::Timestamp::from_second(1_767_225_600).expect("a valid instant");
 //!
 //! let site = Site { timezone: "America/New_York".into(), currency: "USD".into() };
 //! let mut project = Project::new("demo", "Warehouse 3", site, now)?;
@@ -92,6 +92,7 @@ pub mod schema;
 pub mod sensitivity;
 pub mod store;
 pub mod svg;
+pub mod time;
 pub mod timegrid;
 pub mod units;
 pub mod version;

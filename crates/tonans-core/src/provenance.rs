@@ -13,7 +13,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::canonical::{canonical_hash, Hash};
@@ -80,9 +80,11 @@ pub struct ProjectProvenance {
     /// Site currency.
     pub currency: String,
     /// When the project was created.
-    pub created_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub created_utc: Timestamp,
     /// When it was last written.
-    pub modified_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub modified_utc: Timestamp,
 }
 
 /// An imported file, and how it was read.
@@ -97,15 +99,18 @@ pub struct InputFile {
     /// Data rows read.
     pub row_count: usize,
     /// When it was imported.
-    pub imported_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub imported_utc: Timestamp,
     /// Interval duration.
     pub interval_minutes: u32,
     /// Intervals in the resulting data set.
     pub interval_count: usize,
     /// First interval.
-    pub start_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub start_utc: Timestamp,
     /// End of the last interval.
-    pub end_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub end_utc: Timestamp,
     /// Which source column was read as what, with the unit that was declared.
     pub column_mapping: BTreeMap<String, String>,
     /// Columns present in the file and deliberately not imported.
@@ -176,7 +181,8 @@ pub struct Provenance {
     /// What produced this.
     pub tool: ToolInfo,
     /// When. The only field that differs between two otherwise identical runs.
-    pub generated_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub generated_utc: Timestamp,
     /// The project.
     pub project: ProjectProvenance,
     /// What went in.

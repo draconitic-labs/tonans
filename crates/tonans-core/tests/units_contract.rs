@@ -14,7 +14,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use chrono::{DateTime, NaiveDate, TimeDelta, TimeZone, Utc};
 use serde_json::Value;
 use tonans_core::csvimport::{self, ColumnMapping, ImportRequest, ImportUnit, MappedColumn};
 use tonans_core::run::{self, RunResult};
@@ -24,6 +23,7 @@ use tonans_core::schema::{
     ScheduleEntry, SeriesKind, Site, TariffSpec, TemperatureDerate, TemperatureDeratePoint,
 };
 use tonans_core::sensitivity::{self, SensitivityAxis, SensitivityParam, SensitivityRequest};
+use tonans_core::time::{SignedDuration, Timestamp};
 use tonans_core::units::unit_for_field;
 
 // ---------------------------------------------------------------------------
@@ -298,34 +298,29 @@ const TEMPERATURE_C: [f64; 24] = [
 /// Cloud cover, one factor per day of the week.
 const SKY: [f64; 7] = [1.0, 0.85, 0.35, 1.0, 0.9, 0.55, 0.95];
 
-fn now() -> DateTime<Utc> {
-    DateTime::from_timestamp(NOW_UNIX, 0).expect("a valid instant")
+fn now() -> Timestamp {
+    Timestamp::from_second(NOW_UNIX).expect("a valid instant")
 }
 
 /// Local midnight on 25 January 2024 in `America/New_York`, which is UTC-05:00.
-fn grid_start_utc() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2024, 1, 25, 5, 0, 0)
-        .single()
-        .expect("a real instant")
+fn grid_start_utc() -> Timestamp {
+    "2024-01-25T05:00:00Z".parse().expect("a real instant")
 }
 
-fn interval_utc(index: usize) -> DateTime<Utc> {
-    grid_start_utc() + TimeDelta::hours(index as i64)
+fn interval_utc(index: usize) -> Timestamp {
+    grid_start_utc() + SignedDuration::from_hours(index as i64)
 }
 
 fn csv() -> Vec<u8> {
     let mut text = String::from(
         "timestamp,load_kw,critical_kw,pv_kw,import_usd_kwh,export_usd_kwh,temperature_c,period\n",
     );
-    let start = NaiveDate::from_ymd_opt(2024, 1, 25)
-        .expect("a real date")
-        .and_hms_opt(0, 0, 0)
-        .expect("a real time");
+    let start = jiff::civil::datetime(2024, 1, 25, 0, 0, 0, 0);
 
     for index in 0..INTERVALS {
         let hour = index % 24;
         let day = index / 24;
-        let local = start + TimeDelta::hours(index as i64);
+        let local = start + SignedDuration::from_hours(index as i64);
 
         let load = LOAD_KW[hour];
         let critical = load * 0.45;
@@ -339,7 +334,7 @@ fn csv() -> Vec<u8> {
             text,
             "{timestamp}-05:00,{load:.3},{critical:.3},{generation:.3},{import_price:.4},\
              {export_price:.4},{temperature:.2},{period}",
-            timestamp = local.format("%Y-%m-%dT%H:%M:%S"),
+            timestamp = local.strftime("%Y-%m-%dT%H:%M:%S"),
             temperature = TEMPERATURE_C[hour],
         )
         .expect("writing to a String cannot fail");

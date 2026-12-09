@@ -15,7 +15,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use crate::time::{self, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::canonical::Hash;
@@ -44,9 +44,11 @@ pub struct Project {
     /// Human-readable project name.
     pub name: String,
     /// When the project was created.
-    pub created_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub created_utc: Timestamp,
     /// When the project was last written.
-    pub modified_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub modified_utc: Timestamp,
     /// Where the site is and what it charges in.
     pub site: Site,
     /// Imported interval data. Absent until the first successful import.
@@ -71,7 +73,7 @@ impl Project {
         id: impl Into<String>,
         name: impl Into<String>,
         site: Site,
-        now_utc: DateTime<Utc>,
+        now_utc: Timestamp,
     ) -> Result<Self> {
         let project = Self {
             schema_version: SCHEMA_VERSION,
@@ -352,7 +354,8 @@ pub struct Dataset {
     /// Interval duration.
     pub interval_minutes: u32,
     /// Start of the first interval.
-    pub start_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub start_utc: Timestamp,
     /// Number of intervals.
     pub interval_count: usize,
     /// The imported series, keyed by role. Ordered, so serialization is stable.
@@ -533,7 +536,8 @@ pub struct SourceFile {
     /// Data rows read, header excluded.
     pub row_count: usize,
     /// When the import happened.
-    pub imported_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub imported_utc: Timestamp,
     /// Which source header each series was read from. The audit trail for "how do
     /// you know that column was load".
     pub column_mapping: BTreeMap<String, String>,
@@ -793,9 +797,9 @@ impl Scenario {
                         format!(
                             "schedule entry starts at {} which is not an interval boundary inside \
                              the imported data ({} to {}, {}-minute intervals)",
-                            entry.start_utc.to_rfc3339(),
-                            grid.start_utc().to_rfc3339(),
-                            grid.end_utc().to_rfc3339(),
+                            time::rfc3339(entry.start_utc),
+                            time::rfc3339(grid.start_utc()),
+                            time::rfc3339(grid.end_utc()),
                             grid.interval_minutes()
                         ),
                     )
@@ -807,7 +811,7 @@ impl Scenario {
                         format!(
                             "schedule entry ends at {} which is not an interval boundary inside \
                              the imported data",
-                            entry.end_utc.to_rfc3339()
+                            time::rfc3339(entry.end_utc)
                         ),
                     )
                 })?;
@@ -838,9 +842,9 @@ impl Scenario {
                     format!(
                         "outage starts at {} which is not an interval boundary inside the imported \
                          data ({} to {})",
-                        window.start_utc.to_rfc3339(),
-                        grid.start_utc().to_rfc3339(),
-                        grid.end_utc().to_rfc3339()
+                        time::rfc3339(window.start_utc),
+                        time::rfc3339(grid.start_utc()),
+                        time::rfc3339(grid.end_utc())
                     ),
                 )
             })?;
@@ -850,7 +854,7 @@ impl Scenario {
                     &field,
                     format!(
                         "outage ends at {} which is not an interval boundary inside the imported data",
-                        window.end_utc.to_rfc3339()
+                        time::rfc3339(window.end_utc)
                     ),
                 )
             })?;
@@ -1320,9 +1324,11 @@ impl DispatchPolicy {
 #[serde(deny_unknown_fields)]
 pub struct ScheduleEntry {
     /// First interval this setpoint applies to. Must be an interval boundary.
-    pub start_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub start_utc: Timestamp,
     /// First interval it no longer applies to. Must be an interval boundary.
-    pub end_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub end_utc: Timestamp,
     /// Battery power at the AC bus. Positive discharges, negative charges.
     pub battery_power_kw: f64,
 }
@@ -1650,9 +1656,11 @@ impl OutageSpec {
 #[serde(deny_unknown_fields)]
 pub struct OutageWindow {
     /// When the grid goes away. Must be an interval boundary.
-    pub start_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub start_utc: Timestamp,
     /// When it comes back. Must be an interval boundary.
-    pub end_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub end_utc: Timestamp,
     /// What to call it in the report.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
@@ -1829,10 +1837,9 @@ pub(crate) fn is_bidi_control(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
-    fn now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
+    fn now() -> Timestamp {
+        "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap()
     }
 
     fn site() -> Site {

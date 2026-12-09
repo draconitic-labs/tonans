@@ -22,7 +22,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::canonical::hash_bytes;
@@ -57,7 +57,8 @@ pub struct ProjectEntry {
     pub size_bytes: u64,
     /// When the project was last written, according to the project itself rather
     /// than the filesystem — a copied file keeps its real modification time.
-    pub modified_utc: DateTime<Utc>,
+    #[serde(with = "crate::time::serde_utc")]
+    pub modified_utc: Timestamp,
     /// Whether the project has data imported yet.
     pub has_dataset: bool,
     /// How many scenarios it holds.
@@ -111,7 +112,8 @@ impl Workspace {
         #[derive(Deserialize)]
         struct Probe {
             name: String,
-            modified_utc: DateTime<Utc>,
+            #[serde(with = "crate::time::serde_utc")]
+            modified_utc: Timestamp,
             scenarios: Vec<serde_json::Value>,
             #[serde(default)]
             dataset: Option<serde_json::Value>,
@@ -635,7 +637,7 @@ mod tests {
     use super::*;
 
     fn revision_project(name: &str) -> Project {
-        let now = chrono::DateTime::from_timestamp(1_767_225_600, 0).unwrap();
+        let now = Timestamp::from_second(1_767_225_600).unwrap();
         Project::new("p", name, crate::schema::Site::default(), now).unwrap()
     }
 
@@ -861,7 +863,6 @@ mod tests {
         fs::remove_dir_all(root).unwrap();
     }
     use crate::schema::Site;
-    use chrono::TimeZone;
     use std::sync::{Arc, Barrier};
 
     /// Windows briefly refuses to open a file while another thread renames over it.
@@ -888,8 +889,8 @@ mod tests {
         root
     }
 
-    fn now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
+    fn now() -> Timestamp {
+        "2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap()
     }
 
     fn project(name: &str) -> Project {
