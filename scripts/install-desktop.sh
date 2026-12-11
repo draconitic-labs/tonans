@@ -161,8 +161,10 @@ check_build_needs() {
   }
   # Building needs nothing else. The window loads WebKitGTK and GTK when it opens, so
   # without them it builds and installs, then says on screen what is missing.
+  # grep reads all of ldconfig's output: with -q it would stop at the first match, ldconfig
+  # would die of SIGPIPE, and under pipefail the check would report a library that is there.
   if command -v ldconfig >/dev/null 2>&1 \
-    && ! ldconfig -p 2>/dev/null | grep -q 'libwebkit2gtk-4\.1\.so\.0 '; then
+    && ! ldconfig -p 2>/dev/null | grep 'libwebkit2gtk-4\.1\.so\.0 ' >/dev/null; then
     echo "install-desktop: WebKitGTK 4.1 was not found. The window needs it to open:" >&2
     echo "  Fedora:        sudo dnf install webkit2gtk4.1 gtk3" >&2
     echo "  Debian/Ubuntu: sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0" >&2
