@@ -343,8 +343,8 @@ source = "git+https://github.com/draconitic-labs/wisp#c9d4a803c7660f61c0c2c98b3f
 
 [[package]]
 name = "wisp-webview"
-version = "0.1.0"
-source = "git+https://github.com/draconitic-labs/wisp-webview#25d0b2e98ddb1f56dd7924f0d857eed306185104"
+version = "0.4.0"
+source = "git+https://github.com/draconitic-labs/wisp-webview#3035e9d9c9700d812208f65075e7e372ec7fac76"
 dependencies = [
  "wisp",
 ]
