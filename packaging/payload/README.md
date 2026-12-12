@@ -1,65 +1,18 @@
-# Tonans — Microgrid Scenario Workbench
+# Tonans for Windows x64
 
-**Version 0.1.0 · Windows x64 · Unsigned · Apache-2.0**
+Version 0.1.0 ships as an unsigned command-line program. Run a microgrid scenario from Command Prompt or open the local interface using the link Tonans prints. This ZIP has no desktop window or installer.
 
-Tonans compares battery-storage and microgrid planning scenarios on your own
-interval data, on your own machine. It performs deterministic single-bus energy
-accounting and shows its work: every assumption, every unit, every warning, and
-the hashes needed to reproduce the numbers.
+## Verify the download first
 
----
-
-## What this is, and what it is not
-
-**Planning estimate for human review.** Tonans is not an AC power-flow study, not
-a protection or interconnection analysis, not a safety certification, and not a
-guarantee of savings. It does not size conductors, coordinate protection, compute
-short-circuit duty, dispatch equipment, or talk to a controller — and it never
-will. Results must be reviewed by a qualified engineer before any procurement or
-design decision.
-
-It is deliberately not an optimiser. Dispatch policies are named rules evaluated
-interval by interval, with no view of the future. Tonans will not claim an optimum
-it did not compute.
-
-The full list of what the model excludes is in `MODEL.md`, and the application
-repeats it on screen and in every report it writes.
-
-## Installing
-
-There is no installer. Tonans is a single executable that writes nothing to the
-registry and nothing outside its own workspace folder.
-
-1. Unblock the ZIP before extracting it. Windows marks files downloaded from the
-   internet, and the mark is inherited by everything inside: right-click the ZIP →
-   **Properties** → tick **Unblock** → **OK**.
-2. Extract it somewhere you own — `C:\Tools\Tonans` or a folder on your desktop.
-   Do not extract into `C:\Program Files`; Tonans is unsigned and does not need
-   administrator rights, and it should not be given any.
-3. Verify the download before you run it (see **Verifying** below).
-4. Run `Tonans.exe` from a command prompt.
-
-**This binary is unsigned.** Windows SmartScreen will warn you, and it is right to:
-an unsigned executable is one whose publisher Windows cannot confirm. If you did
-not obtain this file from the Tonans releases page on GitHub, do not run it. If you
-did, choose **More info → Run anyway**. Verifying the checksum first is the honest
-way to satisfy yourself the file is the one that was published.
-
-On first launch Tonans installs a bundled demonstration project — Riverside Works —
-by importing a sample CSV through the real importer. Nothing is smuggled past
-validation.
-
-## Verifying
-
-In PowerShell, from the folder holding the ZIP:
+Use the ZIP and matching `.sha256` file from the Tonans release on GitHub. Open PowerShell in the download directory.
 
 ```powershell
 Get-FileHash .\tonans-0.1.0-windows-x64.zip -Algorithm SHA256
 ```
 
-Compare the result with the `.sha256` file published alongside the ZIP. After
-extracting, `SHA256SUMS.txt` covers every file in the package, including the
-executable:
+Compare the full hash with `tonans-0.1.0-windows-x64.zip.sha256`. Stop if they differ. A match checks the download against that file. Windows still cannot verify the publisher of an unsigned program. If SmartScreen blocks it or you are unsure of the source, leave it blocked.
+
+Extract the verified ZIP to a folder you own. Tonans needs no administrator rights. From PowerShell in the extracted folder, check the files against `SHA256SUMS.txt`.
 
 ```powershell
 Get-Content .\SHA256SUMS.txt | ForEach-Object {
@@ -69,74 +22,43 @@ Get-Content .\SHA256SUMS.txt | ForEach-Object {
 }
 ```
 
-`SBOM.cdx.json` is a CycloneDX bill of materials for everything linked into the
-binary. `NOTICES.md` carries the third-party licences.
+Every line should say `ok`. Stop on a missing file, an error or a `BAD` result.
 
-## Running it
+## Run a first comparison
 
-`Tonans.exe` is the Tonans command, without a window. The native desktop window is not in
-this package yet. Run it from a command prompt: it never opens a browser.
+In Command Prompt, change to the extracted folder and run the sample.
 
-- Tonans binds **only to `127.0.0.1`**, on a port the operating system picks. No
-  other machine can reach it.
-- Each launch mints a **launch-scoped bearer token**. It appears in the link printed to
-  your terminal, and is left out when output is being captured. Without that token the
-  control API refuses every request — because a web page you happen to have open in
-  another tab can also reach `127.0.0.1`, and the token is what it cannot guess.
-- **Nothing is sent anywhere.** No telemetry, no analytics, no update check, no
-  fonts, no remote scripts. The interface is compiled into the executable.
-
-From a command prompt:
-
+```bat
+Tonans.exe run --project "Demo - Riverside Works"
 ```
-Tonans.exe                                   Start the server and print its link
-Tonans.exe --workspace D:\Work\Tonans        Keep projects somewhere else
-Tonans.exe run --project "Demo - Riverside Works"   Run headlessly, write the export bundle
+
+On first launch Tonans imports the Riverside Works CSV through the same checks it applies to your data. The command compares three scenarios and writes an export bundle. Open `report.html` to compare imports, peak demand and battery charge over time.
+
+To work interactively, run `Tonans.exe` and open the printed link. The server listens only on `127.0.0.1`, on a port Windows chooses. Keep the link private. Its token controls this session until the server stops. By default, Tonans omits the link from captured output.
+
+```bat
+Tonans.exe --workspace D:\Work\Tonans
 Tonans.exe --help
 ```
 
-## Where your data lives
+## Compare your own scenarios
 
-By default:
+1. Create a project and set the site's time zone.
+2. Import a CSV. Map the load column and its units, then add critical load, generation, prices, temperature or demand-charge periods as needed. Correct any flagged rows before continuing. Duplicate timestamps, ambiguous daylight-saving times, `NaN` and critical load above total load all stop the import.
+3. Enter battery and inverter limits, reserve, efficiencies, degradation, outage windows, tariffs and costs. Check each unit.
+4. Run the baseline and candidate policies. Compare grid exchange, losses, curtailment, unmet critical load, outage duration and costs.
+5. Vary capacity, power, reserve, tariff or degradation to see which assumptions change the result. Export the HTML report, CSV and JSON files. The provenance manifest records hashes, versions, assumptions, warnings and limits.
 
-```
-%LOCALAPPDATA%\Draconitic Labs\Tonans
-```
+**Each result is a planning estimate for human review.** Ask a qualified engineer to review it before buying equipment or making design decisions. The single-bus model follows named rules interval by interval with no foresight or optimisation. It cannot certify safety, design protection, assess interconnection or AC power flow, size conductors, calculate short-circuit duty or guarantee savings. It never controls equipment. See `MODEL.md` for the full limits.
 
-That is one folder, per user, not roamed. Projects are JSON. Exports are ordinary
-files. Tonans writes nowhere else, and it never writes outside the workspace you
-give it. To remove Tonans completely, delete that folder and delete `Tonans.exe`.
-There is nothing else — no registry keys, no services, no scheduled tasks, no
-cached credentials. See `PRIVACY.md`.
+## Files and privacy
 
-## The workflow
+The default workspace is `%LOCALAPPDATA%\Draconitic Labs\Tonans`. It holds JSON projects and exports. Use `--workspace` to move future work to another folder, or `--out` with `run` for a separate export destination.
 
-1. **Create a project** and state the site's timezone.
-2. **Import interval CSV** — load, and optionally critical load, generation,
-   import/export prices, temperature, and demand-charge periods. You map every
-   column and state every unit. Tonans sniffs nothing and repairs nothing: a
-   duplicate timestamp, an ambiguous local time during a daylight-saving
-   transition, a `NaN`, or a critical load above total load is a hard error naming
-   the row and the column.
-3. **State the assumptions** — battery, inverter, reserve floor, efficiencies,
-   degradation, outage windows, tariff, and economics. Each carries its unit.
-4. **Run** baseline and candidate scenarios under named dispatch policies.
-5. **Compare** energy balance, grid exchange, peak demand, state of charge,
-   curtailment, losses, survivability, unmet critical load, and economics.
-6. **Sensitivities** over capacity, power, reserve, tariff, and degradation.
-7. **Export** a self-contained HTML report plus CSV, JSON, and a provenance
-   manifest carrying input hashes, versions, assumptions, warnings, and the limits
-   the run happened inside.
+Tonans serves the interface from the executable. It sends no telemetry and checks for no updates. Removing the program leaves your files in place. Back up any projects you want to keep before deleting the workspace. See `PRIVACY.md` for the file locations.
 
-## License
+## Licence and support
 
-Tonans is open-source software under the Apache License 2.0; see `LICENSE`. `NOTICES.md`
-carries the third-party licenses.
+`LICENSE` contains the Apache License 2.0. `SBOM.cdx.json` lists components in CycloneDX format and `NOTICES.md` contains third-party licences.
 
-## Support
-
-Draconitic Labs — `support@draconitic.com`
-
-When reporting a problem, the provenance manifest from an export
-(`provenance.json`) identifies exactly which build produced which numbers from
-which inputs. Please attach it. Do not send us your data unless you mean to.
+For support, contact `support@draconitic.com`. Review `provenance.json` before sharing it to identify a run. Keep project data and session links private.
