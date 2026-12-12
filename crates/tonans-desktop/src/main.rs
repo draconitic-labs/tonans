@@ -613,7 +613,8 @@ impl App for Desktop {
             Msg::Web(Event::CloseRequested) => self.close_requested(cx),
             Msg::Web(Event::Closed) => cx.quit(),
             Msg::Web(Event::Failed(why)) => eprintln!("tonans-desktop: the web engine: {why}"),
-            Msg::Web(Event::Loaded { .. } | Event::Blocked { .. }) => {}
+            // Only the events above can start a command or change the app lifecycle.
+            Msg::Web(_) => {}
             answer @ Msg::Answered { .. } => self.settle(answer),
             Msg::ServerStopped { failed } => {
                 self.exit.set(u8::from(failed));
