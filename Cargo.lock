@@ -339,12 +339,12 @@ checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 [[package]]
 name = "wisp"
 version = "0.1.0"
-source = "git+https://github.com/draconitic-labs/wisp#c0192110ff5c5088edc466006203203d03fe39af"
+source = "git+https://github.com/draconitic-labs/wisp#4fc9cf48ccb7fec2a93dc374af4dd0b1729093a5"
 
 [[package]]
 name = "wisp-webview"
 version = "0.4.0"
-source = "git+https://github.com/draconitic-labs/wisp-webview#72ebb1879fa75aba661f945bebe1903cb6a41024"
+source = "git+https://github.com/draconitic-labs/wisp-webview#f3001ee91f9f4a2c50946421b3817fe4df3b0754"
 dependencies = [
  "wisp",
 ]
