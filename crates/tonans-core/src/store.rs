@@ -270,6 +270,8 @@ impl Workspace {
             .write(true)
             .open(&path)
             .map_err(|e| Error::io("opening the workspace's lock file", e))?;
+        // In a web page the workspace belongs to that page alone, and WASI has no locks.
+        #[cfg(not(target_os = "wasi"))]
         file.lock()
             .map_err(|e| Error::io("locking the workspace for writing", e))?;
         Ok(WriteLock { _file: file })
@@ -364,7 +366,10 @@ impl Workspace {
         }
 
         // An atomic write replaces the file, so it would go straight past a read-only mark.
-        if fs::metadata(&path).is_ok_and(|metadata| metadata.permissions().readonly()) {
+        // WASI has no permissions, and Rust reports every file there as read-only.
+        if !cfg!(target_os = "wasi")
+            && fs::metadata(&path).is_ok_and(|metadata| metadata.permissions().readonly())
+        {
             return Err(Error::UnsafePath {
                 code: "path.read_only",
                 message: format!(
@@ -557,6 +562,17 @@ pub fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
     write_with_permissions(path, bytes, None)
 }
 
+/// This process, for a temporary name no other process will pick.
+///
+/// In a web page there is no other process, and asking WASI for a number panics.
+pub(crate) fn process_id() -> u32 {
+    if cfg!(target_os = "wasi") {
+        0
+    } else {
+        std::process::id()
+    }
+}
+
 fn write_with_permissions(
     path: &Path,
     bytes: &[u8],
@@ -580,7 +596,7 @@ fn write_with_permissions(
     let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
     let temporary = parent.join(format!(
         ".{file_name}.tonans-tmp-{}-{sequence}",
-        std::process::id()
+        process_id()
     ));
 
     let outcome = (|| -> Result<()> {
