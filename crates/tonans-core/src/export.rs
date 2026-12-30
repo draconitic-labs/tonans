@@ -71,7 +71,7 @@ pub fn write_bundle(
     let staging = loop {
         let candidate = parent.join(format!(
             ".tonans-export-{}-{}",
-            std::process::id(),
+            crate::store::process_id(),
             STAGING_SEQUENCE.fetch_add(1, Ordering::Relaxed)
         ));
         match fs::create_dir(&candidate) {

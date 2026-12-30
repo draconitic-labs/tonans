@@ -2,6 +2,10 @@
 
 How much of a site's critical load could a battery serve during an outage? Tonans uses your interval data to compare storage, generation and tariff scenarios against a baseline. It runs on your machine and exports the assumptions, warnings and input hashes with each report.
 
+**[Run it in your browser](https://draconitic.com/tonans/run/)**, with nothing to install. It opens on a finished example, and your own files stay in the browser.
+
+[![Tonans comparing three battery scenarios: costs, peak import and state of charge](docs/images/results.png)](https://draconitic.com/tonans/run/)
+
 **Treat the results as planning estimates for human review.** The [single-bus model](docs/MODEL.md) accounts for energy one interval at a time. It follows the dispatch rule you choose, without controlling equipment or finding an optimum. It cannot establish AC power flow, protection or interconnection requirements, battery life or guaranteed savings.
 
 ## Choose a download

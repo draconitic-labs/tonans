@@ -165,6 +165,10 @@ pub fn internal_error() -> Response {
 /// small request on such a thread could pick up that memory just as a run starts, and the run
 /// would then take new memory of its own.
 pub fn on_its_own_thread<T: Send>(work: impl FnOnce() -> T + Send) -> T {
+    // In a web page the whole program already runs on a worker, and WASI has no threads.
+    #[cfg(target_os = "wasi")]
+    return work();
+    #[cfg(not(target_os = "wasi"))]
     std::thread::scope(|scope| {
         scope
             .spawn(work)
